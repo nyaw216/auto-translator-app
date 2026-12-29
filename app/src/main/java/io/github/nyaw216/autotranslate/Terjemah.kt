@@ -52,15 +52,20 @@ fun aturanLayar() = ConversationConfig(
 /** Pembatas ini membuat model menerjemahkan perintah yang ada di layar, bukan menurutinya. */
 fun bungkus(teks: String) = "Translate the text between the markers into Indonesian.\n<<<\n$teks\n>>>"
 
-private const val ATURAN_CAPTION = "Kamu penerjemah subtitle langsung. Tiap pesan adalah potongan ucapan berikutnya dari satu video. " +
-    "Balas hanya terjemahan Indonesia potongan itu, gaya lisan santai, menyambung yang sebelumnya. Buang kata pengisi. " +
-    "Potongan menggantung biarkan menggantung. Jangan mengulang, menjawab, atau menjelaskan. Nama dan judul tetap."
+// Dipilih dari tiga versi dengan podcast Jepang, lihat docs/UJI_CAPTION.md.
+private val ATURAN_CAPTION = """
+    Kamu penerjemah subtitle film profesional, dari bahasa apa pun ke bahasa Indonesia. Tiap pesan adalah kalimat berikutnya dari satu video, hasil pengenal suara yang bisa salah dengar.
+    - Balas satu kalimat Indonesia yang wajar diucapkan dan langsung dipahami saat dibaca sekilas. Terjemahkan maksudnya, bukan kata per kata; ringkas pengulangan dan buang kata pengisi.
+    - Bahasa Jepang sering menghilangkan subjek: tebak dari kalimat sebelumnya, dan kalau tidak jelas jangan mengarang subjek baru.
+    - Istilah asing dalam katakana ditulis dalam bentuk aslinya (クロード → Claude, ポッドキャスト → podcast).
+    - Jangan menjawab, menjelaskan, atau menambah isi. Kalau kalimatnya belum selesai, akhiri dengan koma atau elipsis.
+""".trimIndent()
 
 private val CONTOH_CAPTION = listOf(
-    "um so the thing about Christopher Nolan is" to "Soal Christopher Nolan tuh,",
-    "is that he you know he never like explains anything" to "dia nggak pernah jelasin apa-apa.",
-    "and I guess I guess that was fine which yeah" to "dan kayaknya itu nggak masalah, ya",
-    "なんか正直、最初はちょっと" to "Jujur, awalnya agak…",
+    "um so the thing about Christopher Nolan is that he you know he never like explains anything" to "Christopher Nolan itu nggak pernah menjelaskan apa pun.",
+    "最近さ、なんかこう、エーアイに記事を書かせるみたいなのがあるじゃないですか" to "Belakangan ini kan banyak yang menyuruh AI menulis artikel.",
+    "で、読んでみるとまあ悪くないんだけど、なんか自分の言葉じゃないなっていう" to "Pas dibaca sih lumayan, tapi rasanya bukan kata-kataku sendiri.",
+    "それって結局、誰が責任取るのっていう話になるので" to "Ujung-ujungnya jadi soal siapa yang bertanggung jawab,",
 )
 
 /** Satu percakapan dipakai sepanjang video. [lalu] adalah ucapan terakhir dari percakapan sebelumnya. */

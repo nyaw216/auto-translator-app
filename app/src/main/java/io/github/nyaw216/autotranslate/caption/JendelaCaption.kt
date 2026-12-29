@@ -93,7 +93,7 @@ class JendelaCaption(private val ctx: Context, berhenti: () -> Unit) {
     init { terapkan(); kini.viewTreeObserver.addOnPreDrawListener(::gulirkan) }
 
     fun pasang() { letakkan(); wm.addView(isi, posisi); terpasang = true }
-    fun lepas() { if (terpasang) wm.removeView(isi); terpasang = false }
+    fun lepas() { isi.removeCallbacks(ketik); isi.removeCallbacks(hilang); if (terpasang) wm.removeView(isi); terpasang = false }
 
     /** Dipanggil juga saat layar diputar. */
     fun letakkan() {
@@ -104,7 +104,9 @@ class JendelaCaption(private val ctx: Context, berhenti: () -> Unit) {
     }
 
     /** Pesan keadaan, misalnya sedang menyiapkan. Null menyembunyikan kotaknya. */
-    fun pesan(teks: String?) {
+    fun pesan(teks: String?, sebentar: Boolean = false) {
+        isi.removeCallbacks(ketik)
+        isi.removeCallbacks(hilang)
         berjalan.kosongkan()
         asli.visibility = View.GONE
         kini.gravity = Gravity.CENTER
@@ -112,19 +114,38 @@ class JendelaCaption(private val ctx: Context, berhenti: () -> Unit) {
         kini.alpha = 0.8f
         kotak.visibility = if (teks == null) View.GONE else View.VISIBLE
         sesuaikan()
+        if (sebentar) isi.postDelayed(hilang, TAHAN_MS)
     }
 
     /** [jadi] adalah terjemahan satu ucapan sejauh ini. Kata yang sudah tampil tidak pernah berubah. */
     fun tampilkan(teksAsli: String, jadi: String, selesai: Boolean) {
         asli.text = teksAsli
-        asli.visibility = if (denganAsli) View.VISIBLE else View.GONE
         if (selesai) berjalan.selesai(jadi) else berjalan.tulis(jadi)
-        if (berjalan.teks.isEmpty()) return // pesan sebelumnya tetap tampil sampai ada yang bisa dibaca
-        kini.gravity = Gravity.START
-        kini.text = berjalan.teks
-        kini.alpha = 1f
-        kotak.visibility = View.VISIBLE
-        sesuaikan()
+        if (berjalan.tertinggal <= 0) return // pesan sebelumnya tetap tampil sampai ada yang bisa dibaca
+        isi.removeCallbacks(hilang)
+        isi.removeCallbacks(ketik)
+        isi.post(ketik)
+    }
+
+    private var jatah = 0f
+    private val hilang = Runnable { pesan(null) }
+
+    /** Mengeluarkan kata dengan kecepatan baca. Kalau tertinggal banyak, kecepatannya naik sedikit demi sedikit. */
+    private val ketik = object : Runnable {
+        override fun run() {
+            jatah += maxOf(HURUF_PER_DETIK, berjalan.tertinggal / 4f) * KETIK_MS / 1000
+            var pakai = berjalan.maju(jatah.toInt())
+            while (pakai > 0) { jatah -= pakai; pakai = berjalan.maju(jatah.toInt()) }
+            if (berjalan.teks.isNotEmpty()) {
+                asli.visibility = if (denganAsli) View.VISIBLE else View.GONE
+                kini.gravity = Gravity.START
+                kini.text = berjalan.teks
+                kini.alpha = 1f
+                kotak.visibility = View.VISIBLE
+                sesuaikan()
+            }
+            if (berjalan.tertinggal > 0) isi.postDelayed(this, KETIK_MS) else { jatah = 0f; isi.postDelayed(hilang, TAHAN_MS) }
+        }
     }
 
     /** Yang terlihat selalu [BARIS] baris terakhir. Dibuang per baris utuh, supaya kata yang tersisa tidak berpindah tempat. */
@@ -168,6 +189,9 @@ class JendelaCaption(private val ctx: Context, berhenti: () -> Unit) {
 
     private companion object {
         const val BARIS = 2
+        const val HURUF_PER_DETIK = 26f
+        const val KETIK_MS = 60L
+        const val TAHAN_MS = 5_000L
         val HURUF = floatArrayOf(16f, 19f, 24f)
         const val TINGGI = "captionTinggi"
         const val UKURAN = "captionUkuran"

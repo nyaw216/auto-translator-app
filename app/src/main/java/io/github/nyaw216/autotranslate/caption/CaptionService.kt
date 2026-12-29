@@ -131,26 +131,21 @@ class CaptionService : Service() {
     }
 
     private var pernahTampil = false
-    private val redup = Runnable { jendela.pesan(null) }
 
     private fun tampilkan(asli: String, jadi: String, selesai: Boolean) {
         if (!jalan) return
         pernahTampil = true
         jendela.tampilkan(asli, jadi, selesai)
-        utama.removeCallbacks(redup)
-        utama.postDelayed(redup, 4_500)
     }
 
     private fun gagal() {
         if (!jalan) return
-        utama.removeCallbacks(redup)
         jendela.pesan("Caption gagal dimulai. Matikan, lalu nyalakan lagi.")
     }
 
     private fun kabariBersuara() {
         if (!jalan || pernahTampil) return
-        jendela.pesan("Mendengarkan…")
-        utama.postDelayed(redup, 4_500)
+        jendela.pesan("Mendengarkan…", sebentar = true)
     }
 
     private fun kabariSenyap() {
