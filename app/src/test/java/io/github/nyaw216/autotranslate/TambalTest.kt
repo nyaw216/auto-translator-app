@@ -83,4 +83,13 @@ class TambalTest {
         assertFalse(menutupi(balon, Kotak(100, 780, 300, 855)))
         assertTrue(menutupi(balon, Kotak(200, 870, 400, 930)))
     }
+
+    @Test fun `bilah menepi hanya bila tempat lain lebih kosong`() {
+        val bilah = Kotak(400, 2000, 700, 2100); val pilihan = listOf(0, 350, -350)
+        assertEquals(0, geserBilah(bilah, emptyList(), pilihan))
+        assertEquals(0, geserBilah(bilah, listOf(Kotak(0, 1500, 1080, 1900)), pilihan))
+        assertEquals(350, geserBilah(bilah, listOf(Kotak(50, 1990, 600, 2050)), pilihan))
+        assertEquals(-350, geserBilah(bilah, listOf(Kotak(450, 1990, 1000, 2050)), pilihan))
+        assertEquals(0, geserBilah(bilah, listOf(Kotak(0, 1990, 1080, 2150)), pilihan)) // di mana pun sama saja
+    }
 }

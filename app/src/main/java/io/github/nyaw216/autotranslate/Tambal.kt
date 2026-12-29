@@ -93,3 +93,12 @@ private fun kontras(a: Int, b: Int): Double {
     val x = terang(a); val y = terang(b)
     return (max(x, y) + 0.05) / (min(x, y) + 0.05)
 }
+
+/** Geseran yang paling sedikit menutupi [isi]. Kalau sama, yang disebut lebih dulu menang. */
+fun geserBilah(bilah: Kotak, isi: List<Kotak>, geseran: List<Int>): Int = geseran.minBy { g ->
+    isi.sumOf { k ->
+        val lebar = minOf(bilah.kanan + g, k.kanan) - maxOf(bilah.kiri + g, k.kiri)
+        val tinggi = minOf(bilah.bawah, k.bawah) - maxOf(bilah.atas, k.atas)
+        maxOf(0, lebar).toLong() * maxOf(0, tinggi)
+    }
+}

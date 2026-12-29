@@ -254,6 +254,7 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
         }
         layar.berhentiMembaca()
         layar.status(null)
+        layar.tepikanBilah()
         catat("selesai, ${final.size} dari $jumlah oleh Gemma")
         when {
             belumAda.isNotEmpty() && final.size < jumlah -> tawarkanPaket(belumAda, asli)

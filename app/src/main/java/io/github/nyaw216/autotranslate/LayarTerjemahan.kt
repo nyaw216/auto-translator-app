@@ -64,7 +64,7 @@ class LayarTerjemahan(ctx: Context, private val tutup: () -> Unit) : FrameLayout
         gravity = Gravity.CENTER
         minHeight = px(48)
         setPadding(px(16), 0, px(12), 0)
-        setOnClickListener { asli = !asli; text = if (asli) "Lihat terjemahan" else LIHAT_ASLI; tutupKartu(); this@LayarTerjemahan.invalidate() }
+        setOnClickListener { asli = !asli; text = if (asli) "Lihat terjemahan" else LIHAT_ASLI; tutupKartu(); tepikanBilah(); this@LayarTerjemahan.invalidate() }
     }
     private val bilah = LinearLayout(ctx).apply {
         gravity = Gravity.CENTER_VERTICAL
@@ -116,6 +116,7 @@ class LayarTerjemahan(ctx: Context, private val tutup: () -> Unit) : FrameLayout
         contentDescription = null
         tutupKartu()
         status(null)
+        bilah.translationX = 0f
         sapu(false)
         invalidate()
     }
@@ -151,6 +152,18 @@ class LayarTerjemahan(ctx: Context, private val tutup: () -> Unit) : FrameLayout
     }
 
     fun berhentiMembaca() = sapu(false)
+
+    /** Setelah semuanya tampil, bilahnya menepi bila di tengah ia menutupi terjemahan. */
+    fun tepikanBilah() { bilah.postDelayed(tepikan, 50) } // lebarnya baru pasti sesudah tata letak berikutnya
+
+    private val tepikan = Runnable {
+        val tepi = (width - bilah.width) / 2 - px(16)
+        if (gambar == null || tepi <= 0) return@Runnable
+        getLocationOnScreen(letak)
+        val kini = Kotak(letak[0] + bilah.left, letak[1] + bilah.top, letak[0] + bilah.right, letak[1] + bilah.bottom)
+        val isi = tambalan.filter { it.teks != null }.map { it.alas.run { Kotak(left.toInt(), top.toInt(), right.toInt(), bottom.toInt()) } }
+        bilah.animate().translationX(geserBilah(kini, isi, listOf(0, tepi, -tepi)).toFloat()).setDuration(180)
+    }
 
     /** Kartu pesan: apa yang terjadi, dan satu langkah berikutnya bila ada. */
     fun pesan(judul: String, isi: String, tombol: String? = null, aksi: () -> Unit = {}) {
