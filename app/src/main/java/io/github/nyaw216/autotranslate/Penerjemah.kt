@@ -93,14 +93,14 @@ object Gemma {
         if (ada(ctx)) lingkup.launch { runCatching { pakai(ctx) {} }.onFailure { Log.e(TAG, "gemma gagal dimuat", it) } }
     }
 
-    /** [hasil] dipanggil per baris selagi model masih menulis. */
-    suspend fun terjemahkan(ctx: Context, teks: List<String>, hasil: (Int, String) -> Unit) {
+    /** [dikenal] adalah teks di layar yang sama yang sudah ada artinya. [hasil] dipanggil per baris selagi model masih menulis. */
+    suspend fun terjemahkan(ctx: Context, teks: List<String>, dikenal: List<Pair<String, String>> = emptyList(), hasil: (Int, String) -> Unit) {
         for (bagian in bagiHalaman(teks, maksHuruf = 700)) pakai(ctx) { e ->
             val isi = bagian.map { teks[it] }
             val terkirim = mutableSetOf<Int>()
             fun kirim(keluaran: CharSequence, selesai: Boolean) = bacaNomor(keluaran.toString(), isi.size, selesai)
                 .forEach { (i, t) -> if (terkirim.add(i)) rapikanJawaban(t)?.let { hasil(bagian[i], it) } }
-            kirim(jawab(e, aturanLayar(), bungkusLayar(isi)) { potongan, sejauhIni -> if ('\n' in potongan) kirim(sejauhIni, selesai = false) }, selesai = true)
+            kirim(jawab(e, aturanLayar(dikenal.takeLast(8)), bungkusLayar(isi)) { potongan, sejauhIni -> if ('\n' in potongan) kirim(sejauhIni, selesai = false) }, selesai = true)
             if (terkirim.size < isi.size) Log.w(TAG, "gemma melewatkan ${isi.size - terkirim.size} dari ${isi.size} baris")
         }
     }

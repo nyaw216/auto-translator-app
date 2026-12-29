@@ -51,9 +51,9 @@ private val CONTOH_LAYAR = listOf(
 fun bungkusLayar(teks: List<String>) =
     "Translate the numbered lines between the markers into Indonesian.\n<<<\n${nomori(teks)}\n>>>"
 
-fun aturanLayar() = ConversationConfig(
+fun aturanLayar(dikenal: List<Pair<String, String>> = emptyList()) = ConversationConfig(
     systemInstruction = Contents.of(ATURAN + ATURAN_LAYAR),
-    initialMessages = CONTOH_LAYAR.flatMap { (asal, jadi) -> listOf(Message.user(bungkusLayar(asal)), Message.model(nomori(jadi))) },
+    initialMessages = (CONTOH_LAYAR + listOfNotNull(dikenal.takeIf { it.isNotEmpty() }?.unzip())).flatMap { (asal, jadi) -> listOf(Message.user(bungkusLayar(asal)), Message.model(nomori(jadi))) },
     samplerConfig = tetap(),
 )
 

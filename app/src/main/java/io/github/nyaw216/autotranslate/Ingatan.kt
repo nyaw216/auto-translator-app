@@ -4,6 +4,8 @@ import java.text.Normalizer
 import kotlin.math.abs
 import kotlin.math.max
 
+val ingatanLayar = Ingatan()
+
 /**
  * Terjemahan yang sudah pernah tampil, per balon atau baris, supaya bolak-balik halaman artinya tidak berubah.
  * Hanya di RAM: layar bisa berisi obrolan atau kode OTP, jadi tidak pernah ditulis ke penyimpanan.

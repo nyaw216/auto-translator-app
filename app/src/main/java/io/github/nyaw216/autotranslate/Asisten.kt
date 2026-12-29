@@ -90,6 +90,7 @@ class AsistenService : VoiceInteractionService() {
     }
 
     private fun sembunyikan() {
+        ingatanLayar.kosongkan()
         setelan().edit { putBoolean(GELEMBUNG, false) }
         segarkan()
         Toast.makeText(this, "Gelembung mati. Nyalakan lagi di ${getString(R.string.app_name)}.", Toast.LENGTH_LONG).show()
@@ -191,6 +192,8 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
         val terisi = mutableSetOf<Int>()
         var adaTeks = false
         val antre = mutableListOf<Pair<Int, Potong>>() // menunggu Gemma
+        val dikenal = mutableListOf<Pair<String, String>>()
+        ingatanLayar.mulai()
         var halus: Job? = null
         var jumlah = 0
 
@@ -219,7 +222,10 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
                 val sebelum = halus
                 halus = launch {
                     sebelum?.join()
-                    haluskan(lot.map { it.second }) { i, t -> lingkup.launch { isi(lot[i].first, t, akurat = true) } }
+                    haluskan(lot.map { it.second }, dikenal.toList()) { i, t ->
+                        ingatanLayar.simpan(lot[i].second.blok.teks, t)
+                        lingkup.launch { isi(lot[i].first, t, akurat = true) }
+                    }
                 }
             }
             pembaca.baca(gambar, px, atasIsi).collect { b ->
@@ -233,8 +239,12 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
                 jumlah += b.potong.size
                 kabari()
                 // Tiruan bunyi sudah dijawab kamus.
-                val (siap, model) = b.potong.withIndex().partition { it.value.jadi != null }
+                val (siap, sisa) = b.potong.withIndex().partition { it.value.jadi != null }
                 siap.forEach { isi(awal + it.index, it.value.jadi!!, akurat = true) }
+                val ingat = ingatanLayar.cari(sisa.map { it.value.blok.teks })
+                val model = sisa.filterIndexed { i, p ->
+                    ingat[i]?.also { isi(awal + p.index, it, akurat = true); dikenal += p.value.blok.teks to it } == null
+                }
                 if (model.isEmpty()) return@collect
                 launch { belumAda += terjemahCepat(model.map { it.value.blok.teks to it.value.bahasa }) { i, t -> isi(awal + model[i].index, t, akurat = false) } }
                 antre += model.map { awal + it.index to it.value }
@@ -263,8 +273,8 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
     }
 
     /** Gemma gagal bukan akhir segalanya: terjemahan cepatnya sudah tampil. */
-    private suspend fun haluskan(potong: List<Potong>, hasil: (Int, String) -> Unit) = try {
-        Gemma.terjemahkan(context, potong.map { it.blok.teks }, hasil)
+    private suspend fun haluskan(potong: List<Potong>, dikenal: List<Pair<String, String>>, hasil: (Int, String) -> Unit) = try {
+        Gemma.terjemahkan(context, potong.map { it.blok.teks }, dikenal, hasil)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
