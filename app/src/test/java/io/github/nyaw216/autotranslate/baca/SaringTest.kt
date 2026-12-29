@@ -24,6 +24,13 @@ class SaringTest {
         assertEquals(listOf("週末に行きたい小さな喫茶店"), ja.map { it.teks })
     }
 
+    @Test fun `baris akhir tanpa huruf tinggi tetap disambung ke paragrafnya`() {
+        val ru = gabung(listOf(p(42, 560, 900, 606, "трёх местах, которые особенно любят местные"), p(42, 640, 196, 664, "жители.")))
+        assertEquals(listOf("трёх местах, которые особенно любят местные жители."), ru.map { it.teks })
+        val en = gabung(listOf(p(42, 560, 900, 606, "This is the place that everybody likes and"), p(42, 640, 196, 664, "we are sure someone new")))
+        assertEquals(1, en.size)
+    }
+
     @Test fun `paragraf, daftar menu, dan judul pendek di atas isi tidak ikut digabung`() {
         val paragraf = listOf(p(62, 912, 979, 960, "Late submissions lose 10% per day."), p(62, 1039, 814, 1087, "Need help? Post your question"))
         val menu = listOf(p(60, 100, 300, 140, "Settings"), p(60, 200, 320, 240, "Privacy"))

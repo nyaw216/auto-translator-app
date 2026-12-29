@@ -280,7 +280,7 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
         layar.tepikanBilah()
         catat("selesai, ${final.size} dari $jumlah oleh Gemma")
         when {
-            belumAda.isNotEmpty() && final.size < jumlah -> tawarkanPaket(belumAda, asli)
+            belumAda.isNotEmpty() && terisi.size * 2 < jumlah -> tawarkanPaket(belumAda, asli)
             terisi.isNotEmpty() -> Unit
             jumlah > 0 -> error("tidak ada satu pun yang diterjemahkan")
             adaTeks -> layar.pesan("Tidak ada bahasa asing", "Teks di layar ini sudah berbahasa ${tujuan.nama}.", "Terjemahkan ke ${tujuan.lain.nama}", ::gantiTujuan)

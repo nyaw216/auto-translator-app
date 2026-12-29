@@ -95,14 +95,22 @@ object Gemma {
 
     /** [dikenal] adalah teks di layar yang sama yang sudah ada artinya. [hasil] dipanggil per baris selagi model masih menulis. */
     suspend fun terjemahkan(ctx: Context, teks: List<String>, tujuan: Tujuan, dikenal: List<Pair<String, String>> = emptyList(), hasil: (Int, String) -> Unit) {
-        for (bagian in bagiHalaman(teks, maksHuruf = 700)) pakai(ctx) { e ->
-            val isi = bagian.map { teks[it] }
-            val terkirim = mutableSetOf<Int>()
-            fun kirim(keluaran: CharSequence, selesai: Boolean) = bacaNomor(keluaran.toString(), isi.size, selesai)
-                .forEach { (i, t) -> if (terkirim.add(i)) rapikanJawaban(t, isi[i])?.let { hasil(bagian[i], it) } }
-            kirim(jawab(e, aturanLayar(tujuan, sebatas(dikenal, 600)), bungkusLayar(isi, tujuan)) { potongan, sejauhIni -> if ('\n' in potongan) kirim(sejauhIni, selesai = false) }, selesai = true)
-            if (terkirim.size < isi.size) Log.w(TAG, "gemma melewatkan ${isi.size - terkirim.size} dari ${isi.size} baris")
+        for (bagian in bagiHalaman(teks, maksHuruf = 700)) {
+            val ulang = sekali(ctx, teks, bagian, tujuan, dikenal, hasil)
+            // Sekali saja: yang masih luput memakai terjemahan cepat.
+            if (ulang.isNotEmpty()) sekali(ctx, teks, ulang, tujuan, dikenal, hasil)
         }
+    }
+
+    /** Mengembalikan indeks [teks] yang perlu diminta lagi. */
+    private suspend fun sekali(ctx: Context, teks: List<String>, bagian: List<Int>, tujuan: Tujuan, dikenal: List<Pair<String, String>>, hasil: (Int, String) -> Unit): List<Int> = pakai(ctx) { e ->
+        val isi = bagian.map { teks[it] }
+        val jawaban = mutableMapOf<Int, String>()
+        fun kirim(keluaran: CharSequence, selesai: Boolean) = bacaNomor(keluaran.toString(), isi.size, selesai).forEach { (i, t) ->
+            if (i !in jawaban) rapikanJawaban(t, isi[i])?.let { jawaban[i] = it; hasil(bagian[i], it) }
+        }
+        kirim(jawab(e, aturanLayar(tujuan, sebatas(dikenal, 600)), bungkusLayar(isi, tujuan)) { potongan, sejauhIni -> if ('\n' in potongan) kirim(sejauhIni, selesai = false) }, selesai = true)
+        diragukan(isi, jawaban).also { if (it.isNotEmpty()) Log.w(TAG, "gemma: ${it.size} dari ${isi.size} baris terlewat atau bergeser") }.map { bagian[it] }
     }
 
     /** Caption yang baru dinyalakan tidak menyambung video sebelumnya. */

@@ -38,11 +38,16 @@ private fun bersambung(atas: Paragraf, bawah: Paragraf): Boolean {
     if (atas.tegak || bawah.tegak) return false
     val a = atas.baris.last().kotak; val b = bawah.baris.first().kotak
     val besar = max(a.tinggi, b.tinggi)
-    return min(a.tinggi, b.tinggi) >= 0.6 * besar &&
-        b.atas - a.bawah in -besar / 3..(0.8 * besar).toInt() &&
+    // "жители." atau "we are sure" tidak punya huruf tinggi, jadi kotaknya hanya separuh baris di atasnya.
+    val pendek = RENDAH.matches(bawah.baris.first().teks)
+    val atasB = if (pendek) min(b.atas, b.bawah - besar) else b.atas
+    return min(a.tinggi, b.tinggi) >= (if (pendek) 0.4 else 0.6) * besar &&
+        atasB - a.bawah in -besar / 3..(0.8 * besar).toInt() &&
         (abs(a.kiri - b.kiri) <= besar / 2 || abs((a.kiri + a.kanan) - (b.kiri + b.kanan)) <= besar) &&
         a.lebar >= 0.5 * b.lebar // baris pendek di atas baris panjang berarti judul, bukan sambungan
 }
+
+private val RENDAH = Regex("[acegmnopqrsuvwxyzагежзиклмнопрстухчшъыьэюя.,…\\s]+")
 
 /** Baris mendatar dibaca dari atas, kolom tegak dibaca dari kanan. */
 fun Paragraf.urut() = Paragraf(if (tegak) baris.sortedByDescending { it.kotak.kanan } else baris.sortedBy { it.kotak.atas })
