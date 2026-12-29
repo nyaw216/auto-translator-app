@@ -10,7 +10,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,7 +41,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -115,7 +114,7 @@ class TeksActivity : ComponentActivity() {
                 if (kerjakan.isEmpty()) jadi = asli
                 val belum = terjemahCepat(kerjakan.map { teks(it.first) to it.second!! }, ke, ::isi)
                 if (Gemma.ada(this@TeksActivity)) {
-                    if (jadi.isNotEmpty()) status = "Memperhalus…"
+                    if (jadi.isNotEmpty()) status = "Merapikan…"
                     Gemma.terjemahkan(this@TeksActivity, kerjakan.map { teks(it.first) }, ke) { i, t -> runOnUiThread { isi(i, t) } }
                 } else kurang = belum
                 lengkap = terisi.size == kerjakan.size
@@ -144,9 +143,8 @@ class TeksActivity : ComponentActivity() {
         val fokus = LocalFocusManager.current
         var berubah by remember { mutableStateOf(false) }
         var tersalin by remember(jadi) { mutableStateOf(false) }
-        Column(
-            Modifier.padding(horizontal = 8.dp).padding(bottom = 8.dp).widthIn(max = 600.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(warna.surface)
-                .pointerInput(Unit) { detectTapGestures { } }.verticalScroll(rememberScrollState()).padding(20.dp),
+        Surface(Modifier.padding(horizontal = 8.dp).padding(bottom = 8.dp).widthIn(max = 600.dp).fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }, RoundedCornerShape(24.dp)) { Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             PilihTujuan(ke) { t -> tujuan = t; if (asli.isBlank()) ke = t else { berubah = false; fokus.clearFocus(); terjemahkan(t, balikBilaSama = false) } }
@@ -154,18 +152,19 @@ class TeksActivity : ComponentActivity() {
             LaunchedEffect(Unit) { if (mengetik) minta.requestFocus() }
             BasicTextField(
                 asli, { asli = it.take(MAKS); berubah = true },
-                Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 200.dp).focusRequester(minta),
+                Modifier.fillMaxWidth().heightIn(min = 48.dp, max = if (jadi.isEmpty()) 200.dp else 96.dp).focusRequester(minta),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = if (jadi.isEmpty()) warna.onSurface else warna.onSurfaceVariant),
                 cursorBrush = SolidColor(warna.primary),
                 decorationBox = { kolom -> Box { if (asli.isEmpty()) Text("Ketik atau tempel teks", color = warna.onSurfaceVariant); kolom() } },
             )
             if (jadi.isNotEmpty() || status != null) {
                 HorizontalDivider()
-                if (jadi.isNotEmpty()) SelectionContainer(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                if (jadi.isNotEmpty()) SelectionContainer {
                     Text(jadi, fontSize = 20.sp, lineHeight = 28.sp)
                 }
                 status?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = warna.onSurfaceVariant) }
             }
+            if (asli.isEmpty()) TextButton({ asli = getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.coerceToText(this@TeksActivity)?.toString().orEmpty().trim().take(MAKS); berubah = true }, Modifier.offset(x = (-12).dp)) { Text("Tempel") }
             if (berubah && asli.isNotBlank() || jadi.isEmpty() && status == null) Button(
                 { berubah = false; fokus.clearFocus(); terjemahkan(ke) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = asli.isNotBlank(), shape = RoundedCornerShape(16.dp),
             ) { Text("Terjemahkan", fontSize = 16.sp) }
@@ -175,7 +174,7 @@ class TeksActivity : ComponentActivity() {
                 TextButton({ lafal.ucapkan(asli, bahasa) }) { Text("Dengarkan aslinya") }
             }
             if (diblok != null && lengkap && !berubah) Button(::ganti, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) { Text("Ganti teks aslinya", fontSize = 16.sp) }
-        }
+        } }
     }
 
     companion object {

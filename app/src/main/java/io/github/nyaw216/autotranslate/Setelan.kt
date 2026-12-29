@@ -9,6 +9,9 @@ fun Context.setelan(): SharedPreferences = getSharedPreferences("setelan", Conte
 /** Gelembung dinyalakan user. Bawaannya menyala. */
 const val GELEMBUNG = "gelembung"
 
+/** Tombol caption sudah ada di panel cepat. */
+const val PETAK = "petak"
+
 /** Bahasa hasil terjemahan. [sendiri] adalah bahasa yang dibiarkan apa adanya. */
 enum class Tujuan(val kode: String, val nama: String, val sendiri: Set<String>) {
     INDONESIA("id", "Indonesia", setOf("id", "ms")),

@@ -18,11 +18,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import io.github.nyaw216.autotranslate.MainActivity
+import io.github.nyaw216.autotranslate.PETAK
+import io.github.nyaw216.autotranslate.setelan
+import androidx.core.content.edit
 
 /** Layar bening yang meminta izin Android, menyalakan caption, lalu menghilang. */
 class IzinCaption : ComponentActivity() {
     private val rekam = registerForActivityResult(StartActivityForResult()) {
-        it.data?.let { izin -> CaptionService.mulai(this, izin) }
+        val izin = it.data
+        if (izin != null) { CaptionService.mulai(this, izin); setelan().edit { putBoolean(PAHAM, true) } }
+        else Toast.makeText(this, "Caption belum menyala. Tanpa izin itu, suara videonya tidak bisa dibaca.", Toast.LENGTH_LONG).show()
         finish()
     }
     private val izin = registerForActivityResult(RequestMultiplePermissions()) {
@@ -47,17 +52,22 @@ class IzinCaption : ComponentActivity() {
 
     private fun mintaRekam() {
         val m = getSystemService(MediaProjectionManager::class.java)
+        if (!setelan().getBoolean(PAHAM, false)) Toast.makeText(this, "Android menyebutnya merekam layar. Yang dibaca hanya suaranya, dan tidak disimpan.", Toast.LENGTH_LONG).show()
         // Seluruh layar, supaya suaranya tetap terbaca saat berpindah aplikasi. Gambarnya tidak diambil.
         rekam.launch(if (Build.VERSION.SDK_INT >= 34) m.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()) else m.createScreenCaptureIntent())
     }
 
     companion object {
+        private const val PAHAM = "pahamRekam"
         fun niat(ctx: Context): Intent = Intent(ctx, IzinCaption::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 }
 
 /** Tombol "Caption" di panel cepat. */
 class TombolCaption : TileService() {
+    override fun onTileAdded() = setelan().edit { putBoolean(PETAK, true) }
+    override fun onTileRemoved() = setelan().edit { putBoolean(PETAK, false) }
+
     override fun onStartListening() {
         qsTile?.apply {
             state = if (CaptionService.menyala.value) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE

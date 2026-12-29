@@ -32,13 +32,14 @@ class JendelaCaption(private val ctx: Context, berhenti: () -> Unit) {
     private var ukuran = setelan.getInt(UKURAN, 1)
     private var denganAsli = setelan.getBoolean(ASLI, false)
     private var terpasang = false
+    private var baris = 3
 
     private val berjalan = TeksBerjalan()
     private val asli = tulisan(ctx.getColor(R.color.kuning)).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.START }
-    private val kini = tulisan(0xFFFFFFFF.toInt()).apply { maxLines = BARIS }
+    private val kini = tulisan(0xFFFFFFFF.toInt())
     private val kotak = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
-        background = alas(0xE616181D.toInt(), 14f)
+        background = alas(0xF216181D.toInt(), 14f)
         setPadding(px(16), px(10), px(16), px(12))
         addView(asli, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT); addView(kini, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
     }
@@ -105,6 +106,8 @@ class JendelaCaption(private val ctx: Context, berhenti: () -> Unit) {
     fun letakkan() {
         val b = wm.currentWindowMetrics.bounds
         posisi.width = min(b.width() - px(24), px(600))
+        baris = if (b.width() > b.height()) 2 else 3 // di layar mendatar videonya jangan sampai tertutup
+        kini.maxLines = baris
         posisi.y = (tinggi * b.height()).toInt()
         susunKendali()
         if (terpasang) wm.updateViewLayout(isi, posisi)
@@ -161,11 +164,11 @@ class JendelaCaption(private val ctx: Context, berhenti: () -> Unit) {
         return if (awalKini == 0) teks else SpannableString(teks).apply { setSpan(ForegroundColorSpan(0xFFA9ACB3.toInt()), 0, awalKini, 0) }
     }
 
-    /** Yang terlihat selalu [BARIS] baris terakhir. Dibuang per baris utuh, supaya kata yang tersisa tidak berpindah tempat. */
+    /** Yang terlihat selalu [baris] baris terakhir. Dibuang per baris utuh, supaya kata yang tersisa tidak berpindah tempat. */
     private fun gulirkan(): Boolean {
         val l = kini.layout ?: return true
-        if (berjalan.teks.isEmpty() || l.lineCount <= BARIS) return true
-        berjalan.gulir(l.getLineStart(l.lineCount - BARIS))
+        if (berjalan.teks.isEmpty() || l.lineCount <= baris) return true
+        berjalan.gulir(l.getLineStart(l.lineCount - baris))
         kini.text = bertingkat(berjalan.teks)
         return false // bingkai yang belum digulir tidak perlu digambar
     }
@@ -211,7 +214,6 @@ class JendelaCaption(private val ctx: Context, berhenti: () -> Unit) {
     }
 
     private companion object {
-        const val BARIS = 2
         const val HURUF_PER_DETIK = 26f
         const val KETIK_MS = 60L
         const val TAHAN_MS = 5_000L

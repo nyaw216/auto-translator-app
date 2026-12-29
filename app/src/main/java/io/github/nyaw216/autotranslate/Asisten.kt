@@ -115,6 +115,7 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
     private val layar by lazy { LayarTerjemahan(context, ::gantiTujuan, ::hide) }
     private var potret: Bitmap? = null // selama hasilnya tampil, supaya bisa diterjemahkan ulang ke bahasa lain
     private val lingkup = MainScope()
+    private var tujuan = Tujuan.INDONESIA
     private var kerja: Job? = null
 
     override fun onCreate() {
@@ -140,11 +141,13 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
     override fun onHandleScreenshot(screenshot: Bitmap?) {
         if (screenshot == null) { kerja?.cancel(); return tanpaGambar() }
         potret = screenshot
+        tujuan = context.tujuan
         mulai(screenshot)
     }
 
+    /** Hanya untuk layar ini. Pilihan tetapnya ada di layar utama. */
     private fun gantiTujuan() {
-        context.tujuan = context.tujuan.lain
+        tujuan = tujuan.lain
         AsistenService.mulaiMs = SystemClock.elapsedRealtime()
         potret?.let(::mulai)
     }
@@ -162,6 +165,10 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
             }
         }
     }
+
+    /** Back menutup kartu rincian dulu, baru terjemahannya. */
+    @Suppress("OVERRIDE_DEPRECATION") // penggantinya tidak tersedia di sesi asisten
+    override fun onBackPressed() { if (!layar.tutupKartu()) hide() }
 
     override fun onHide() {
         super.onHide()
@@ -196,12 +203,12 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
     private suspend fun terjemahkan(asli: Bitmap) {
         val gambar = withContext(Dispatchers.Default) { asli.copy(Bitmap.Config.ARGB_8888, false) }
         layar.kosongkan() // pesan atau hasil sebelumnya bisa masih tampil
-        layar.tampilkan(gambar)
+        layar.tampilkan(gambar, tujuan)
         val px = withContext(Dispatchers.Default) { IntArray(gambar.width * gambar.height).also { gambar.getPixels(it, 0, gambar.width, 0, 0, gambar.width, gambar.height) } }
         val atasIsi = window.window!!.windowManager.currentWindowMetrics.windowInsets
             .getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top
         val adaGemma = Gemma.ada(context)
-        val tujuan = context.tujuan
+        val tujuan = tujuan
         val ingatan = ingatanLayar.getValue(tujuan)
         val belumAda = mutableSetOf<String>()
         val final = mutableSetOf<Int>()
@@ -217,7 +224,7 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
             when {
                 terisi.isEmpty() -> "Menerjemahkan…"
                 terisi.size < jumlah -> "Menerjemahkan ${terisi.size}/$jumlah"
-                adaGemma && final.size < jumlah -> "Memperhalus ${final.size}/$jumlah"
+                adaGemma && final.size < jumlah -> "Merapikan ${final.size}/$jumlah"
                 else -> null
             },
         )
@@ -305,7 +312,7 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
             layar.pesan("Mengunduh bahasa $nama…", "Terjemahannya muncul begitu selesai.")
             kerja = lingkup.launch {
                 try {
-                    (bahasa + context.tujuan.kode).forEach { PaketBahasa.unduh(it) }
+                    (bahasa + tujuan.kode).forEach { PaketBahasa.unduh(it) }
                     layar.kosongkan()
                     terjemahkan(asli)
                 } catch (e: CancellationException) {

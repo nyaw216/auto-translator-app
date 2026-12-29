@@ -30,7 +30,7 @@ import androidx.core.graphics.withTranslation
 import io.github.nyaw216.autotranslate.baca.Kotak
 import io.github.nyaw216.autotranslate.baca.Potong
 import java.util.Locale
-import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
@@ -114,6 +114,9 @@ class LayarTerjemahan(ctx: Context, private val gantiTujuan: () -> Unit, private
         kosongkan()
     }
 
+    private var tujuan = Tujuan.INDONESIA
+    private var rinci = false // kartunya berisi satu terjemahan, bukan pesan
+    private var mulaiX = 0f
     private var mulaiY = 0f
 
     fun kosongkan() {
@@ -130,8 +133,9 @@ class LayarTerjemahan(ctx: Context, private val gantiTujuan: () -> Unit, private
     }
 
     /** Menampilkan gambar layar apa adanya, lalu garis menyapu tanda sedang dibaca. */
-    fun tampilkan(b: Bitmap) {
+    fun tampilkan(b: Bitmap, ke: Tujuan) {
         gambar = b
+        tujuan = ke
         status("Membaca layar…")
         sapu(true)
         invalidate()
@@ -157,7 +161,7 @@ class LayarTerjemahan(ctx: Context, private val gantiTujuan: () -> Unit, private
         status.text = teks
         status.visibility = if (teks == null) GONE else VISIBLE
         tombolAsli.visibility = if (tambalan.any { it.teks != null }) VISIBLE else GONE
-        tombolTujuan.text = "Ke ${context.tujuan.lain.nama}"
+        tombolTujuan.text = "Ke ${tujuan.lain.nama}"
         tombolTujuan.visibility = if (teks == null) tombolAsli.visibility else GONE
     }
 
@@ -179,6 +183,7 @@ class LayarTerjemahan(ctx: Context, private val gantiTujuan: () -> Unit, private
     fun pesan(judul: String, isi: String, tombol: String? = null, aksi: () -> Unit = {}) {
         sapu(false)
         status(null)
+        rinci = false
         isiKartu.removeAllViews()
         isiKartu.addView(tulisan(18f, 0xFFFFFFFF.toInt(), tebal = true).apply { text = judul })
         isiKartu.addView(tulisan(15f, 0xCCFFFFFF.toInt()).apply { text = isi; setPadding(0, px(6), 0, px(10)) })
@@ -189,6 +194,7 @@ class LayarTerjemahan(ctx: Context, private val gantiTujuan: () -> Unit, private
 
     private fun rincian(t: Tambalan) {
         val teks = t.teks ?: return
+        rinci = true
         isiKartu.removeAllViews()
         isiKartu.addView(tulisan(20f, 0xFFFFFFFF.toInt()).apply { text = teks; setTextIsSelectable(false); setLineSpacing(0f, 1.15f) })
         isiKartu.addView(tulisan(14f, 0xB3FFFFFF.toInt()).apply { text = t.potong.blok.teks; setPadding(0, px(10), 0, px(6)) })
@@ -203,17 +209,18 @@ class LayarTerjemahan(ctx: Context, private val gantiTujuan: () -> Unit, private
         kartu.visibility = VISIBLE
     }
 
-    private fun tutupKartu() { kartu.visibility = GONE; lafal.tutup() }
+    /** Benar bila tadinya ada kartu yang terbuka di atas terjemahan. */
+    fun tutupKartu(): Boolean = (kartu.visibility == VISIBLE && rinci).also { kartu.visibility = GONE; lafal.tutup() }
 
     @SuppressLint("ClickableViewAccessibility") // isi seluruh terjemahan ada di contentDescription
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (e.actionMasked == MotionEvent.ACTION_DOWN) mulaiY = e.y
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) { mulaiX = e.x; mulaiY = e.y }
         // Menggulir berarti user mau lanjut membaca, jadi tidak perlu Back dulu.
-        if (e.actionMasked == MotionEvent.ACTION_MOVE && abs(e.y - mulaiY) > 64 * dp) { mulaiY = Float.NaN; tutup() }
+        if (e.actionMasked == MotionEvent.ACTION_MOVE && hypot(e.x - mulaiX, e.y - mulaiY) > 64 * dp) { mulaiY = Float.NaN; tutup() }
         if (e.actionMasked == MotionEvent.ACTION_UP && gambar != null && !mulaiY.isNaN()) {
             val x = e.x + letak[0]; val y = e.y + letak[1]
             val kena = tambalan.lastOrNull { it.teks != null && it.alas.contains(x, y) }
-            if (kena != null) rincian(kena) else tutupKartu()
+            if (kena != null) rincian(kena) else if (kartu.visibility == VISIBLE && !rinci) tutup() else tutupKartu()
         }
         return true
     }
@@ -284,7 +291,7 @@ class LayarTerjemahan(ctx: Context, private val gantiTujuan: () -> Unit, private
         val huruf = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = t.warna.tinta
             typeface = if (bubble) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
-            textLocale = Locale.forLanguageTag(context.tujuan.kode)
+            textLocale = Locale.forLanguageTag(tujuan.kode)
         }
         // Teks satu baris melebar ke kanan dulu; ke kiri hanya bila kanannya tidak cukup.
         var ukuran = besar

@@ -93,6 +93,7 @@ private data class Keadaan(
     val bahasa: Set<String> = emptySet(),
     val gemma: Boolean = false,
     val tujuan: Tujuan = Tujuan.INDONESIA,
+    val petak: Boolean = false,
 ) {
     val kurang get() = PAKET_AWAL.keys - bahasa
 }
@@ -136,6 +137,7 @@ class MainActivity : ComponentActivity() {
             bahasa = runCatching { PaketBahasa.terpasang() }.getOrDefault(emptySet()),
             gemma = Gemma.ada(this),
             tujuan = tujuan,
+            petak = setelan().getBoolean(PETAK, false),
         )
         if (keadaan!!.asisten && AsistenService.aktif == null) {
             delay(2_500) // Android biasanya menyusul sebentar setelah aplikasinya dibuka
@@ -245,16 +247,17 @@ class MainActivity : ComponentActivity() {
             Switch(k.gelembung, onCheckedChange = null)
         }
         HorizontalDivider()
-        if (CaptionService.ada(this) && Build.VERSION.SDK_INT >= 33) {
+        if (CaptionService.ada(this) && Build.VERSION.SDK_INT >= 33 && !k.petak) {
             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Tombol caption di panel cepat", Modifier.weight(1f))
+                Text("Tombol caption di setelan cepat", Modifier.weight(1f))
                 TextButton(::pasangTombol) { Text("Pasang") }
             }
             HorizontalDivider()
         }
-        BarisInfo("Bahasa tanpa internet", k.bahasa.filter { it != "id" }.map { PAKET_AWAL[it] ?: it }.sorted().joinToString())
-        HorizontalDivider()
-        BarisInfo("Terjemahan AI di HP", if (k.gemma) "Aktif" else "Belum terpasang")
+        Text(
+            if (k.gemma) "Semuanya diolah di HP ini, tanpa internet." else "Model AI belum terpasang, jadi terjemahannya masih kaku.",
+            Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
+        )
     }
 }
 
@@ -267,16 +270,6 @@ fun PilihTujuan(kini: Tujuan, modifier: Modifier = Modifier, ubah: (Tujuan) -> U
             colors = SegmentedButtonDefaults.colors(activeContainerColor = warna.primary, activeContentColor = warna.onPrimary, inactiveContainerColor = warna.surface, inactiveContentColor = warna.onSurface, activeBorderColor = warna.outlineVariant, inactiveBorderColor = warna.outlineVariant),
         ) { Text(t.nama) }
     }
-}
-
-@Composable
-private fun BarisInfo(judul: String, nilai: String) = Row(
-    Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 12.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(16.dp),
-) {
-    Text(judul, Modifier.weight(1f))
-    Text(nilai, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
 }
 
 @Composable
