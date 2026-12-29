@@ -48,6 +48,18 @@ class TelingaTest {
         assertEquals("Inggris yang dieja dengan katakana", Telinga.UMUM, pilihTelinga(2.3f, "and it goes down to the", "マロスマクロスマます"))
     }
 
+    @Test fun `satu ucapan yang meragukan tidak mengganti bahasa, tetapi pergantian yang jelas langsung diikuti`() {
+        val p = PemilihTelinga()
+        val inggris = "You also saw that we have a new leader, she joined us"
+        assertEquals(Telinga.UMUM, p.putuskan(4f, inggris, "そう"))
+        assertEquals("tawa", Telinga.UMUM, p.putuskan(3f, "ha", "はは"))
+        assertEquals("meleset sekali", Telinga.UMUM, p.putuskan(3f, "Oh hashi wa", "おはしわさんね、は"))
+        assertEquals("jelas Jepang", Telinga.JEPANG, p.putuskan(4f, "Anasi armas to getune", "そこの上流から丸太を組んでいかだにして"))
+        assertEquals("kembali ke Inggris", Telinga.UMUM, p.putuskan(4f, inggris, "はい"))
+        repeat(2) { assertEquals(Telinga.UMUM, p.putuskan(4f, "mono", "はい")) }
+        assertEquals("bahasa ketiga", Telinga.LAIN, p.putuskan(4f, "mono", "はい"))
+    }
+
     @Test fun `tulisan ngawur dari model yang salah membuat model satunya ditanya`() {
         assertTrue(meyakinkan(4.4f, Telinga.UMUM, "use cases and success stories as a reference for other customers."))
         assertTrue(!meyakinkan(4f, Telinga.UMUM, "Sono Giorgio Carà, valutavo!"))

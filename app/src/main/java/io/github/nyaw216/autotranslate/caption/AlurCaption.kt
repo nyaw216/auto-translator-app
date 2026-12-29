@@ -112,26 +112,22 @@ private class Pendengar(private val folder: File) : AutoCloseable {
     private val umum = muatParakeet(File(folder, "parakeet"))
     private val jepang = File(folder, "parakeet-ja").takeIf { it.exists() }?.let(::muatParakeetJepang)
     private val lain = lazy { File(folder, "qwen3").takeIf { it.exists() }?.let { muatQwen3(folder, 4) } }
-    private var pilihan = Telinga.UMUM
+    private val pemilih = PemilihTelinga()
     private var sejakPeriksa = PERIKSA
 
     fun dengar(suara: FloatArray): String {
         val detik = suara.size / HZ.toFloat()
         if (jepang == null) return baca(umum, suara)
-        // Bahasanya jarang berganti di tengah video, jadi kedua model hanya diadu sesekali atau saat hasilnya mencurigakan.
-        if (sejakPeriksa++ < PERIKSA) {
-            val teks = if (pilihan == Telinga.JEPANG) baca(jepang, suara) else baca(umum, suara)
-            if (meyakinkan(detik, pilihan, teks)) return teks
-        }
-        // Bisa membaca ulang ucapan yang sama sekali lagi. Biayanya kecil: sekitar 0,1 detik.
-        val a = baca(umum, suara); val b = baca(jepang, suara)
-        val baru = pilihTelinga(detik, a, b)
-        if (baru != Telinga.LAIN) { sejakPeriksa = if (baru == pilihan) 0 else PERIKSA - 1; pilihan = baru }
-        return when (baru) {
+        // Kedua model hanya diadu sesekali, atau saat hasil yang sedang dipakai mencurigakan.
+        val satu = when (pemilih.pilihan) { Telinga.UMUM -> baca(umum, suara); Telinga.JEPANG -> baca(jepang, suara); Telinga.LAIN -> "" }
+        if (sejakPeriksa < PERIKSA && meyakinkan(detik, pemilih.pilihan, satu)) { sejakPeriksa++; return satu }
+        val a = if (pemilih.pilihan == Telinga.UMUM) satu else baca(umum, suara)
+        val b = if (pemilih.pilihan == Telinga.JEPANG) satu else baca(jepang, suara)
+        sejakPeriksa = 0
+        return when (pemilih.putuskan(detik, a, b)) {
             Telinga.JEPANG -> b
             Telinga.UMUM -> a
-            // Ucapan pendek sering hanya "hmm". Model besar dipanggil bila ucapannya cukup panjang tetapi keduanya tidak paham.
-            Telinga.LAIN -> if (detik < 2f) (if (pilihan == Telinga.JEPANG) b else a) else lain.value?.let { baca(it, suara) }.orEmpty()
+            Telinga.LAIN -> lain.value?.let { baca(it, suara) } ?: a
         }
     }
 

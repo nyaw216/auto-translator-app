@@ -55,19 +55,44 @@ enum class Telinga { UMUM, JEPANG, LAIN }
  * dan pada ucapan Jepang model umum tersendat. Jadi banyaknya huruf per detik sudah cukup untuk mengenali bahasanya.
  */
 fun pilihTelinga(detik: Float, umum: String, jepang: String): Telinga {
-    val hurufJepang = jepang.count { it in '\u3041'..'\u309f' || it in '\u3400'..'\u9fff' } / detik
-    val hurufUmum = umum.count { it.isLetter() } / detik
+    val a = hurufUmum(umum) / detik; val b = hurufJepang(jepang) / detik
     return when {
-        hurufJepang >= 2.5f && hurufJepang * 2.5f > hurufUmum -> Telinga.JEPANG
-        hurufUmum >= 4f -> Telinga.UMUM
+        b >= 2.5f && b * 2.5f > a -> Telinga.JEPANG
+        a >= 4f -> Telinga.UMUM
         else -> Telinga.LAIN
     }
 }
 
+/** Bahasa jarang berganti di tengah video, jadi satu ucapan yang meragukan tidak langsung mengganti pilihan. */
+class PemilihTelinga {
+    var pilihan = Telinga.UMUM
+        private set
+    private var pernah = false
+    private var calon = Telinga.UMUM
+    private var beruntun = 0
+
+    fun putuskan(detik: Float, umum: String, jepang: String): Telinga {
+        val suara = pilihTelinga(detik, umum, jepang)
+        beruntun = if (suara == calon) beruntun + 1 else 1
+        calon = suara
+        val tegas = when (suara) {
+            Telinga.JEPANG -> !pernah || hurufJepang(jepang) / detik >= 4f
+            Telinga.UMUM -> !pernah || hurufUmum(umum) / detik >= 9f
+            Telinga.LAIN -> beruntun >= 3 // model besarnya lambat; tawa atau gumaman tidak perlu memanggilnya
+        }
+        if (tegas || (suara != Telinga.LAIN && beruntun >= 2)) { pilihan = suara; pernah = true }
+        return pilihan
+    }
+}
+
+private fun hurufUmum(t: String) = t.count { it.isLetter() }
+private fun hurufJepang(t: String) = t.count { it in '\u3041'..'\u309f' || it in '\u3400'..'\u9fff' }
+
 /** Hasil satu model saja sudah meyakinkan, jadi model satunya tidak perlu ditanya. */
 fun meyakinkan(detik: Float, pilihan: Telinga, teks: String) = when (pilihan) {
     Telinga.JEPANG -> pilihTelinga(detik, "", teks) == Telinga.JEPANG
-    else -> teks.count { it.isLetter() } / detik >= 9f && teks.none { it.isLetter() && it.code > 0x17f }
+    Telinga.UMUM -> hurufUmum(teks) / detik >= 9f && teks.none { it.isLetter() && it.code > 0x17f }
+    Telinga.LAIN -> false
 }
 
 /** Gagap dan kata pengisi dibuang sebelum diterjemahkan. Model tidak bisa diandalkan untuk itu. */
