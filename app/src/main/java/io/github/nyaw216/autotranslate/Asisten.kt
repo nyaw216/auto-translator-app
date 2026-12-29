@@ -87,7 +87,7 @@ class AsistenService : VoiceInteractionService() {
     private fun sembunyikan() {
         setelan().edit { putBoolean(GELEMBUNG, false) }
         segarkan()
-        Toast.makeText(this, "Gelembung mati. Nyalakan lagi di Auto Translate.", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "Gelembung mati. Nyalakan lagi di ${getString(R.string.app_name)}.", Toast.LENGTH_LONG).show()
     }
 
     companion object {

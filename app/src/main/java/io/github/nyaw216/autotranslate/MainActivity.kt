@@ -135,10 +135,10 @@ class MainActivity : ComponentActivity() {
     private fun langkah(k: Keadaan) = listOf(
         Langkah(
             "Jadikan asisten",
-            if (k.asisten) "Tinggal nyalakan “Gunakan screenshot”." else "Pilih Auto Translate, lalu nyalakan “Gunakan screenshot”.",
+            if (k.asisten) "Tinggal nyalakan “Gunakan screenshot”." else "Pilih ${getString(R.string.app_name)}, lalu nyalakan “Gunakan screenshot”.",
             "Buka setelan asisten", k.asisten && k.gambarLayar != false,
         ) { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) },
-        Langkah("Izinkan gelembung", "Cari Auto Translate di daftar, lalu izinkan.", "Buka izin gelembung", k.gelembungBoleh) {
+        Langkah("Izinkan gelembung", "Cari ${getString(R.string.app_name)} di daftar, lalu izinkan.", "Buka izin gelembung", k.gelembungBoleh) {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri()))
         },
         Langkah(
