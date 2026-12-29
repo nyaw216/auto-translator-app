@@ -21,7 +21,7 @@ class TeksBerjalan {
     fun tulis(sejauhIni: String) = ganti(sejauhIni.substringBeforeLast(' ', ""))
 
     fun selesai(utuh: String) {
-        if (utuh.isNotBlank()) ganti(utuh.trimEnd() + " ")
+        if (utuh.isNotBlank()) ganti(utuh.trimEnd().let { it + if (it.last() in ".?!…\"”") "\n" else " " }) // tiap kalimat di barisnya sendiri
         awalUcapan = isi.length
     }
 

@@ -41,6 +41,12 @@ class TeksBerjalanTest {
         assertEquals("dua masih ditulis", t.habiskan())
         t.selesai("baris dua masih ditulis terus.")
         assertEquals("dua masih ditulis terus.", t.habiskan())
-        t.selesai("Lalu ini."); assertEquals("dua masih ditulis terus. Lalu ini.", t.habiskan())
+        t.selesai("Lalu ini."); assertEquals("dua masih ditulis terus.\nLalu ini.", t.habiskan())
+    }
+
+    @Test fun `kalimat baru mulai di baris baru, kalimat yang belum selesai tetap disambung`() {
+        val t = TeksBerjalan()
+        t.selesai("Kamu datang?"); t.selesai("Kalau sempat,"); t.selesai("aku datang.")
+        assertEquals("Kamu datang?\nKalau sempat, aku datang.", t.habiskan())
     }
 }

@@ -5,7 +5,9 @@ import android.content.Context
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.SpannableString
 import android.text.TextUtils
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -139,7 +141,7 @@ class JendelaCaption(private val ctx: Context, berhenti: () -> Unit) {
             if (berjalan.teks.isNotEmpty()) {
                 asli.visibility = if (denganAsli) View.VISIBLE else View.GONE
                 kini.gravity = Gravity.START
-                kini.text = berjalan.teks
+                kini.text = bertingkat(berjalan.teks)
                 kini.alpha = 1f
                 kotak.visibility = View.VISIBLE
                 sesuaikan()
@@ -148,12 +150,18 @@ class JendelaCaption(private val ctx: Context, berhenti: () -> Unit) {
         }
     }
 
+    /** Kalimat sebelumnya diredupkan, supaya kalimat yang sedang diucapkan langsung ketemu. */
+    private fun bertingkat(teks: String): CharSequence {
+        val awalKini = teks.lastIndexOf('\n') + 1
+        return if (awalKini == 0) teks else SpannableString(teks).apply { setSpan(ForegroundColorSpan(0xFFA9ACB3.toInt()), 0, awalKini, 0) }
+    }
+
     /** Yang terlihat selalu [BARIS] baris terakhir. Dibuang per baris utuh, supaya kata yang tersisa tidak berpindah tempat. */
     private fun gulirkan(): Boolean {
         val l = kini.layout ?: return true
         if (berjalan.teks.isEmpty() || l.lineCount <= BARIS) return true
         berjalan.gulir(l.getLineStart(l.lineCount - BARIS))
-        kini.text = berjalan.teks
+        kini.text = bertingkat(berjalan.teks)
         return false // bingkai yang belum digulir tidak perlu digambar
     }
 
