@@ -57,6 +57,15 @@ fun ruangBebas(k: Kotak, semua: List<Kotak>, lebarLayar: Int, jarak: Int): Kotak
     return k.copy(kiri = min(k.kiri, kiri + jarak), kanan = max(k.kanan, kanan - jarak))
 }
 
+/** Label kecil untuk efek suara: di bawah bunyinya, kalau terhalang di atasnya, kalau tetap terhalang menumpang di dalamnya. */
+fun tempatLabel(bunyi: Kotak, lebar: Int, tinggi: Int, halangan: List<Kotak>, layarLebar: Int, layarTinggi: Int): Kotak {
+    val kiri = ((bunyi.kiri + bunyi.kanan - lebar) / 2).coerceIn(0, max(0, layarLebar - lebar))
+    val calon = listOf(bunyi.bawah, bunyi.atas - tinggi, bunyi.bawah - tinggi).map { Kotak(kiri, it, kiri + lebar, it + tinggi) }
+    return calon.firstOrNull { l ->
+        l.atas >= 0 && l.bawah <= layarTinggi && halangan.none { it.kiri < l.kanan && l.kiri < it.kanan && it.atas < l.bawah && l.atas < it.bawah }
+    } ?: calon.last()
+}
+
 private const val HITAM = 0xFF000000.toInt()
 private const val PUTIH = 0xFFFFFFFF.toInt()
 

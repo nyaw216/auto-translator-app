@@ -38,6 +38,14 @@ private val CONTOH_LAYAR = listOf(
         listOf("Masuk", "Aku sih ikut aja, kabarin kalau udah pulang kerja ya.", "Kak, aku duluan ya.", "Perubahan Anda belum disimpan."),
     listOf("どいて!こいつは俺が―", "―片づける。", "え、その腕で?", "平気。休み時間に治した", "先生こそ、まだいたんですか?") to
         listOf("Minggir! Yang ini biar aku—", "—yang beresin.", "Hah? Dengan lengan begitu?", "Aman. Udah kusembuhin pas istirahat.", "Bapak sendiri belum pulang?"),
+    // Tanpa contoh ini あいつ dan こいつ diterjemahkan jadi makian ("bajingan itu").
+    listOf("あいつ、また遅刻か", "こいつ、思ったより強いぞ！", "あの人は一体何者なの？") to
+        listOf("Dia telat lagi?", "Orang ini kuat juga!", "Sebenarnya siapa sih dia?"),
+    // Komik Inggris kapital semua sampai ke sini berhuruf besar di awal kata; tanpa contoh ini terjemahannya ikut begitu.
+    listOf("Wait For Me, Anna! I Can't Run That Fast.", "Nobody Told Me The King Was Here.") to
+        listOf("Tunggu, Anna! Aku nggak bisa lari secepat itu.", "Nggak ada yang bilang Raja ada di sini."),
+    // くすぐったい tanpa contoh sering diterjemahkan "gatal".
+    listOf("こちょこちょ～！", "もう、くすぐったいってば！") to listOf("Kitik-kitik~!", "Udah, geli tahu!"),
 )
 
 fun bungkusLayar(teks: List<String>) =

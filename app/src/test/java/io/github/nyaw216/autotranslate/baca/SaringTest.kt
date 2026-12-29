@@ -64,13 +64,6 @@ class SaringTest {
         assertEquals(setOf("WHAT ARE YOU DOING HERE?" to balon, "Later" to null), h.map { it.first.teks to it.second }.toSet())
     }
 
-    @Test fun `efek suara di luar balon dilewati, teriakan di dalam balon tidak`() {
-        val k = Kotak(0, 0, 9, 9)
-        assertTrue(efekSuara(BlokTeks(k, "ドドドド")))
-        assertFalse(efekSuara(BlokTeks(k, "ドドドド", wadah = k)))
-        assertFalse(efekSuara(BlokTeks(k, "次の日")))
-    }
-
     @Test fun `kolom tegak dibaca dari kanan ke kiri, walau atasnya tidak persis sejajar`() {
         val balon = Kotak(0, 0, 200, 200)
         val kiri = p(40, 18, 60, 160, "不要忘记"); val tengah = p(80, 22, 100, 160, "明天早上"); val kanan = p(120, 20, 140, 160, "千万")
@@ -101,5 +94,48 @@ class SaringTest {
     @Test fun `halaman novel tegak terlalu panjang untuk pembaca manga`() {
         val novel = Temuan(Kotak(0, 0, 1000, 1500), null)
         assertEquals(emptyList<Temuan>(), khasManga(listOf(novel), List(14) { b(20 + it * 70, 10, 40, 1400, 0.8f) }))
+    }
+
+    @Test fun `bunyi luar balon yang tak dikenal kamus dibaca ulang pembaca manga`() {
+        val t = Temuan(Kotak(400, 1600, 700, 1760), null)
+        fun baca(teks: String) = bunyiBebas(listOf(t), listOf(b(440, 1620, 220, 130, 0.6f, teks)))
+        assertEquals(listOf(t), baca("パチバチ"))
+        for (biar in listOf("くるくる", "ハズレ", "大吉", "OK", "1000")) assertEquals(biar, emptyList<Temuan>(), baca(biar))
+        assertEquals(emptyList<Temuan>(), bunyiBebas(listOf(Temuan(t.kotak, t.kotak)), listOf(b(440, 1620, 220, 130, 0.6f, "パチバチ"))))
+    }
+
+    @Test fun `tulisan roda undian dijawab tanpa model`() {
+        val k = Kotak(0, 0, 9, 9)
+        assertEquals("zonk", siap(BlokTeks(k, "ハズレ"), "ja")?.jadi)
+        assertEquals("hoki besar", siap(BlokTeks(k, "大吉！"), "ja")?.jadi)
+        assertEquals(null, siap(BlokTeks(k, "大吉", wadah = k), "ja")?.jadi)
+    }
+
+    // Dua halaman tampil sekaligus: balon di tepi bawah halaman 1 tepat di atas balon halaman 2.
+    @Test fun `kolom tegak tidak disambung ke kolom di bawahnya`() {
+        val h = gabung(listOf(p(700, 1000, 740, 1190, "また明日ね"), p(700, 1240, 740, 1430, "おはようございます")))
+        assertEquals(2, h.size)
+    }
+
+    @Test fun `baris dari dua balon tidak disambung walau berdekatan`() {
+        val atas = p(50, 80, 350, 120, "SEE YOU"); val bawah = p(50, 145, 350, 185, "GOOD MORNING")
+        assertEquals(1, gabung(listOf(atas, bawah)).size) // tanpa balon keduanya tampak satu paragraf
+        assertEquals(2, gabung(listOf(atas, bawah), listOf(Kotak(0, 0, 400, 130), Kotak(0, 138, 400, 270))).size)
+        assertEquals(2, gabung(listOf(atas, bawah), listOf(Kotak(0, 0, 400, 130))).size)
+    }
+
+    @Test fun `baris masuk ke balon terkecil yang memuatnya`() {
+        val besar = Kotak(0, 0, 400, 600); val kecil = Kotak(20, 300, 380, 500)
+        val h = gabungKeBalon(listOf(p(50, 40, 350, 80, "FIRST"), p(50, 360, 350, 400, "SECOND")), listOf(besar, kecil))
+        assertEquals(setOf("FIRST" to besar, "SECOND" to kecil), h.map { it.first.teks to it.second }.toSet())
+    }
+
+    // Gemma kacau bila diberi huruf kapital semua: ada baris hilang, "PRINCESS" jadi "PRINSES".
+    @Test fun `kapital semua diubah ke huruf besar di awal kata`() {
+        assertEquals("I Won't Give Up Information So Easily.", tanpaKapital("I WON'T GIVE UP INFORMATION SO EASILY."))
+        assertEquals("H-Hey, That Tickles!", tanpaKapital("H-HEY, THAT TICKLES!"))
+        assertEquals("Chapter 3: The Contest", tanpaKapital("CHAPTER 3: THE CONTEST"))
+        assertEquals("Princess!", tanpaKapital("PRINCESS!"))
+        for (biar in listOf("Sign in", "I told NASA about it.", "OK", "USA!", "次の日")) assertEquals(biar, tanpaKapital(biar))
     }
 }

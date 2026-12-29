@@ -1,7 +1,9 @@
 package io.github.nyaw216.autotranslate
 
 import io.github.nyaw216.autotranslate.baca.Kotak
+import io.github.nyaw216.autotranslate.baca.menutupi
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -65,5 +67,20 @@ class TambalTest {
         assertEquals("garis tepi", 0, di(29, 0))
         assertEquals("tulisan", putih, di(26, 16))
         assertEquals("ruang kosong di dalam", putih, di(15, 20))
+    }
+
+    @Test fun `label bunyi di bawahnya, pindah ke atas lalu menumpang bila terhalang`() {
+        val bunyi = Kotak(100, 100, 200, 200)
+        assertEquals(Kotak(120, 200, 180, 230), tempatLabel(bunyi, 60, 30, emptyList(), 1000, 1000))
+        val bawah = Kotak(0, 210, 300, 300)
+        assertEquals(Kotak(120, 70, 180, 100), tempatLabel(bunyi, 60, 30, listOf(bawah), 1000, 1000))
+        assertEquals(Kotak(120, 170, 180, 200), tempatLabel(bunyi, 60, 30, listOf(bawah, Kotak(0, 0, 300, 90)), 1000, 1000))
+        assertEquals("tidak keluar layar", Kotak(0, 200, 160, 230), tempatLabel(Kotak(0, 100, 40, 200), 160, 30, emptyList(), 1000, 1000))
+    }
+
+    @Test fun `teks yang cuma bersenggolan dengan balon sebelah bukan teks yang sama`() {
+        val balon = Kotak(100, 850, 500, 1000)
+        assertFalse(menutupi(balon, Kotak(100, 780, 300, 855)))
+        assertTrue(menutupi(balon, Kotak(200, 870, 400, 930)))
     }
 }

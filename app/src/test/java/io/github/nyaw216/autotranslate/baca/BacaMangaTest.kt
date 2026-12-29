@@ -60,6 +60,12 @@ class BacaMangaTest {
         assertEquals(listOf(atas, bawah, tinggi), urut(tinggi, bawah, atas))
     }
 
+    @Test fun `dua halaman yang tampil sekaligus, halaman atas dibaca habis dulu`() {
+        val kananBawah = Kotak(700, 900, 900, 1190); val kiriBawah = Kotak(150, 880, 350, 1190)
+        val kananAtas2 = Kotak(700, 1210, 900, 1500); val kiriAtas2 = Kotak(150, 1210, 350, 1520)
+        assertEquals(listOf(kananBawah, kiriBawah, kananAtas2, kiriAtas2), urut(kiriAtas2, kananAtas2, kiriBawah, kananBawah))
+    }
+
     @Test fun rapikanSepertiMangaOcr() {
         assertEquals("えっ！？", rapikan("え っ !?"))
         assertEquals("．．．そう．．．", rapikan("…そう・・・"))
@@ -78,6 +84,54 @@ class BacaMangaTest {
         assertEquals(13, ulangan(List(16) { 7 }))
         val putar = listOf(1, 2) + List(6) { listOf(5, 6, 7) }.flatten()
         assertEquals(9, ulangan(putar)) // sisakan tiga kali "5 6 7"
+    }
+
+    @Test fun `memutar 90 derajat berlawanan jarum jam`() {
+        val (px, lebar, tinggi) = putar(intArrayOf(hitam, putih), 2, Kotak(0, 0, 2, 1), 90)
+        assertEquals(1, lebar)
+        assertEquals(2, tinggi)
+        assertArrayEquals(intArrayOf(putih, hitam), px)
+    }
+
+    @Test fun `ubin menutup seluruh layar dan saling tumpang`() {
+        val u = ubin(1080, 2424)
+        assertEquals(8, u.size)
+        assertEquals(1080 to 2424, u.maxOf { it.kanan } to u.maxOf { it.bawah })
+        assertTrue(u.all { it.lebar == 720 && it.tinggi == 720 })
+        assertEquals(listOf(0, 568, 1136, 1704), u.map { it.atas }.distinct())
+    }
+
+    @Test fun `bacaan tegak yang yakin tidak diputar`() {
+        var putaran = 0
+        assertEquals("くるくる", bacaUlang({ if (it != 0) putaran++; "くるくる" to 0.95f }, { emptyList() })?.first)
+        assertEquals(0, putaran)
+    }
+
+    @Test fun `teks miring diambil dari putaran yang paling yakin, putaran jauh harus lebih yakin`() {
+        val dekat = mapOf(0 to ("ははは" to 0.7f), 20 to ("くるくる" to 0.97f))
+        assertEquals("くるくる", bacaUlang({ dekat[it] ?: ("あ" to 0.5f) }, { emptyList() })?.first)
+        assertEquals(null, bacaUlang({ if (it == -65) "母乳" to 0.97f else "あ" to 0.5f }, { emptyList() }))
+        assertEquals("１００円", bacaUlang({ if (it == 65) "１００円" to 0.99f else "あ" to 0.5f }, { emptyList() })?.first)
+    }
+
+    @Test fun `gugusan bunyi yang tak terbaca hanya diterima bila potongannya ada di kamus`() {
+        val ragu = { _: Int -> "まてきた子" to 0.6f }
+        assertEquals("パチパチ", bacaUlang(ragu) { listOf("手術主催" to 0.9f, "パチパチ" to 0.9f) }?.first)
+        assertEquals(null, bacaUlang(ragu) { listOf("ドキドキ" to 0.86f) })
+        assertEquals(null, bacaUlang(ragu) { listOf("手術主催" to 0.99f) })
+    }
+
+    @Test fun `yang tegaknya sangat ragu tidak diputar`() {
+        var putaran = 0
+        assertEquals(null, bacaUlang({ if (it != 0) putaran++; "くるくる" to 0.4f }, { emptyList() }))
+        assertEquals(0, putaran)
+    }
+
+    @Test fun `tanpa aksara Jepang dianggap karangan`() {
+        assertEquals(null, bacaUlang({ "ＫＯＤ" to 0.99f }, { emptyList() }))
+        assertEquals(null, bacaUlang({ "！！！" to 1f }, { emptyList() }))
+        assertEquals("satu kana biasanya hiasan gambar", null, bacaUlang({ "ニ" to 0.97f }, { emptyList() }))
+        assertEquals("凶", bacaUlang({ "凶" to 0.97f }, { emptyList() })?.first)
     }
 
     // ---- model dan gambar sungguhan ----
