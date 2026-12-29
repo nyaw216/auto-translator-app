@@ -17,6 +17,12 @@ Pengguna Android yang tidak paham bahasa di layar atau di video tanpa CC, dan ti
 1. Tahan gelembung, atau ketuk tile panel cepat, lalu setujui dialog rekam dari Android. Ulangi untuk mematikan; tidak pernah menyala sendiri.
 2. Putar video di YouTube, web LMS, atau pemutar lain. Sumbernya audio internal HP, bukan mikrofon. Subtitle melayang menampilkan terjemahan, dengan teks asli sebagai pilihan.
 
+**Terjemahkan teks (diblok, dibagikan, atau diketik)**
+1. Blok teks di aplikasi mana pun, lalu pilih Terjemahkan. Lembarnya muncul di atas aplikasi itu.
+2. Salin, dengarkan, atau langsung ganti teks aslinya, misalnya untuk membalas pesan dalam bahasa Inggris. Teks yang sudah berbahasa tujuan otomatis diterjemahkan ke arah sebaliknya.
+
+**Bahasa tujuan:** Indonesia atau Inggris. Bisa diganti di layar utama, di bilah hasil terjemahan, di caption yang sedang berjalan, dan di lembar teks. Bahasa asalnya selalu dikenali sendiri.
+
 **Bolak-balik halaman:** balon yang pernah diterjemahkan langsung tampil dengan arti yang sama. Ingatannya per balon dan hanya di RAM; hilang saat gelembung disembunyikan atau aplikasinya dimatikan.
 
 ## 3. Kriteria terima
@@ -54,7 +60,7 @@ MODE CAPTION  AudioPlaybackCapture → 16 kHz mono → simpan suara sejak kalima
 | Suara | Cohere Transcribe 2.0 nano int8 (955 MB) lewat onnxruntime | 14 bahasa dalam satu model, paling sedikit salah di podcast, bertanda baca (docs/UJI_CAPTION.md) | Parakeet: kehilangan kata saat ada musik atau orang bersahutan. Qwen3-ASR dan SenseVoice: gagal di data yang sama |
 | Terjemahan cepat, Mode Teks | ML Kit (59 bahasa, ± 30 MB per bahasa) | Paling cepat, offline | |
 | Terjemahan utama | Gemma 4 E4B lewat LiteRT-LM (3,5 GB) untuk RAM di atas 11 GB, selain itu E2B (2,5 GB) | Bisa diberi konteks kalimat sebelumnya; E4B jauh lebih wajar bahasanya | Hy-MT3 1.8B: kaku dan mencampur konteks. Gemini Nano: dibatasi di latar belakang dan berkuota |
-| OCR | ML Kit (Latin, Jepang, Korea, Mandarin, Devanagari) | Ringan, posisi teks tersedia | PP-OCRv5 menyusul untuk Arab, Thai, dan Kiril |
+| OCR | ML Kit (Latin, Jepang, Korea, Mandarin); baris berhuruf Kiril dibaca ulang dengan PP-OCRv5 eslav (8 MB, ikut di APK) | Ringan, posisi teks tersedia | Arab dan Thai belum |
 | Manga dan komik | Detektor bubble `ogkalu/comic-text-and-bubble-detector` + `manga-ocr` (± 140 MB), keduanya ONNX, Apache-2.0 | Dilatih untuk teks vertikal dan furigana; satu bubble dibaca sebagai satu kesatuan | ML Kit saja: urutan kolom vertikal sering kacau |
 
 **Model tidak dilatih sendiri.** Semuanya transformer atau turunannya yang sudah jadi dan tinggal diunduh. Fine-tuning baru dipertimbangkan bila kriteria 5 gagal pada jenis konten tertentu dan ada data pasangannya.

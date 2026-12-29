@@ -5,6 +5,7 @@ import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.os.PowerManager
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import android.view.WindowManager
@@ -29,6 +30,7 @@ import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.TranslatorOptions
 import com.k2fsa.sherpa.onnx.WaveReader
 import io.github.nyaw216.autotranslate.HZ
+import io.github.nyaw216.autotranslate.caption.PembacaSuara
 import io.github.nyaw216.autotranslate.TAG
 import io.github.nyaw216.autotranslate.aturanCaption
 import io.github.nyaw216.autotranslate.aturanLayar
@@ -93,6 +95,7 @@ class UjiActivity : ComponentActivity() {
                     "caption" -> ujiCaption(menit = intent.getIntExtra("menit", 0))
                     "terjemah" -> ujiTerjemah()
                     "gemma" -> ujiGemma()
+                    "utas" -> ujiUtas()
                     "ocr" -> ujiOcr(this)
                 }
                 catat("$uji: SELESAI")
@@ -174,6 +177,25 @@ class UjiActivity : ComponentActivity() {
     }
 
     /** Mengadu tiap model Gemma, dengan dan tanpa tebakan, pada kalimat podcast yang sama (podcast/kalimat.txt). */
+    /** Waktu dan tenaga CPU pembaca suara untuk beberapa jumlah utas, pada potongan 3, 6, dan 9 detik. */
+    private fun ujiUtas() {
+        val suara = contohSuara().first().second
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
+        // Berselang-seling, karena HP makin panas makin lambat.
+        val susunan = listOf(4 to 4, 3 to 1, 4 to 2, 3 to 2)
+        val waktu = susunan.associateWith { mutableListOf<Long>() }; val tenaga = susunan.associateWith { mutableListOf<Long>() }
+        repeat(4) { putaran ->
+            for (s in susunan) PembacaSuara(File(folderModel(), "cohere"), s.first, s.second).use { p ->
+                p.baca(suara.copyOf(3 * HZ))
+                val cpu = Process.getElapsedCpuTime(); val t = SystemClock.elapsedRealtime()
+                for (d in listOf(3, 6, 9)) p.baca(suara.copyOfRange((putaran * 12 + d) * HZ, (putaran * 12 + 2 * d) * HZ))
+                waktu[s]!! += SystemClock.elapsedRealtime() - t; tenaga[s]!! += Process.getElapsedCpuTime() - cpu
+            }
+            Thread.sleep(3_000)
+        }
+        for (s in susunan) catat("utas: sandi ${s.first} urai ${s.second}: ${waktu[s]} ms, cpu ${tenaga[s]}")
+    }
+
     private fun ujiGemma() = runBlocking {
         val soal = File(folderModel(), "podcast/kalimat.txt").readLines().filter { it.isNotBlank() }
         fun bebas() = ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.availMem / 1_000_000

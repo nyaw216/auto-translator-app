@@ -18,12 +18,13 @@ import kotlin.math.sqrt
  * Cohere Transcribe 2.0 nano: 14 bahasa yang dikenalinya sendiri, bertanda baca, dan gumamannya sudah dibuang.
  * @param folder berisi encoder.int8.onnx, decoder.int8.onnx (dari scripts/dekoder_cohere.py), dan tokens.txt
  */
-class PembacaSuara(private val folder: File) : AutoCloseable {
+class PembacaSuara(private val folder: File, utasSandi: Int = 4, utasUrai: Int = 4, berputar: Boolean = true) : AutoCloseable {
     private val env = OrtEnvironment.getEnvironment()
-    private fun muat(nama: String): OrtSession =
-        OrtSession.SessionOptions().use { it.setIntraOpNumThreads(4); env.createSession(File(folder, nama).path, it) }
-    private val pengode = muat("encoder.int8.onnx")
-    private val pengurai = muat("decoder.int8.onnx")
+    private val berputar = if (berputar) "1" else "0"
+    private fun muat(nama: String, utas: Int): OrtSession =
+        OrtSession.SessionOptions().use { it.setIntraOpNumThreads(utas); it.addConfigEntry("session.intra_op.allow_spinning", this.berputar); env.createSession(File(folder, nama).path, it) }
+    private val pengode = muat("encoder.int8.onnx", utasSandi)
+    private val pengurai = muat("decoder.int8.onnx", utasUrai)
     private val kosakata = File(folder, "tokens.txt").readLines().map { it.substringBeforeLast(' ') }
     private val perintah = listOf("\u2581", "<|startofcontext|>", "<|startoftranscript|>", "<|pnc|>", "<|clean|>", "<|unklang|>").map { kosakata.indexOf(it).toLong() }.toLongArray()
 
