@@ -4,16 +4,12 @@ import android.content.Context
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
-import com.k2fsa.sherpa.onnx.EndpointConfig
-import com.k2fsa.sherpa.onnx.EndpointRule
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineNemoEncDecCtcModelConfig
 import com.k2fsa.sherpa.onnx.OfflineQwen3AsrModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
-import com.k2fsa.sherpa.onnx.OnlineModelConfig
-import com.k2fsa.sherpa.onnx.OnlineRecognizer
-import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
-import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
 import java.io.File
 
 const val HZ = 16_000
@@ -21,30 +17,22 @@ const val BERKAS_GEMMA = "gemma.litertlm"
 
 fun Context.folderModel() = File(filesDir, "models")
 
-/** Lintasan cepat: teks muncul selagi orang masih bicara. */
-fun muatNemotron(models: File, thread: Int): OnlineRecognizer {
-    val d = File(models, "nemotron").path
-    return OnlineRecognizer(
-        config = OnlineRecognizerConfig(
-            modelConfig = OnlineModelConfig(
-                transducer = OnlineTransducerModelConfig(
-                    encoder = "$d/encoder.int8.onnx",
-                    decoder = "$d/decoder.int8.onnx",
-                    joiner = "$d/joiner.int8.onnx",
-                ),
-                tokens = "$d/tokens.txt",
-                numThreads = thread,
-            ),
-            endpointConfig = EndpointConfig(
-                rule1 = EndpointRule(false, 2.0f, 0f),
-                rule2 = EndpointRule(true, 0.6f, 0f),
-                rule3 = EndpointRule(false, 0f, 12f),
-            ),
-        ),
-    )
-}
+private fun kenali(thread: Int, model: OfflineModelConfig) =
+    OfflineRecognizer(config = OfflineRecognizerConfig(modelConfig = model.apply { numThreads = thread }))
 
-/** Lintasan akurat: membaca ulang satu kalimat utuh. */
+/** Inggris dan 24 bahasa Eropa. */
+fun muatParakeet(d: File) = kenali(
+    4,
+    OfflineModelConfig(
+        transducer = OfflineTransducerModelConfig("$d/encoder.int8.onnx", "$d/decoder.int8.onnx", "$d/joiner.int8.onnx"),
+        tokens = "$d/tokens.txt", modelType = "nemo_transducer",
+    ),
+)
+
+fun muatParakeetJepang(d: File) =
+    kenali(4, OfflineModelConfig(nemo = OfflineNemoEncDecCtcModelConfig("$d/model.int8.onnx"), tokens = "$d/tokens.txt"))
+
+/** Korea, Mandarin, dan bahasa lain. Lebih lambat, jadi hanya dimuat bila dibutuhkan. */
 fun muatQwen3(models: File, thread: Int): OfflineRecognizer {
     val d = File(models, "qwen3").path
     return OfflineRecognizer(

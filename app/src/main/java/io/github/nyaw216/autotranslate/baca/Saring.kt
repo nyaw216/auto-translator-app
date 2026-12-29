@@ -8,6 +8,8 @@ data class Baris(val kotak: Kotak, val teks: String, val yakin: Float)
 
 data class Paragraf(val baris: List<Baris>) {
     val kotak get() = Kotak(baris.minOf { it.kotak.kiri }, baris.minOf { it.kotak.atas }, baris.maxOf { it.kotak.kanan }, baris.maxOf { it.kotak.bawah })
+    /** Benar bila barisnya berupa kolom dari atas ke bawah. */
+    val tegak get() = baris.count { it.kotak.tinggi > 1.5 * it.kotak.lebar && it.teks.length > 1 } * 2 > baris.size
     val teks get() = baris.map { it.teks }.reduce { a, b -> if (a.last().tanpaSpasi() && b.first().tanpaSpasi()) a + b else "$a $b" }
 }
 
@@ -30,6 +32,9 @@ private fun bersambung(atas: Paragraf, bawah: Paragraf): Boolean {
         a.lebar >= 0.5 * b.lebar // baris pendek di atas baris panjang berarti judul, bukan sambungan
 }
 
+/** Baris mendatar dibaca dari atas, kolom tegak dibaca dari kanan. */
+fun Paragraf.urut() = Paragraf(if (tegak) baris.sortedByDescending { it.kotak.kanan } else baris.sortedBy { it.kotak.atas })
+
 /** Teks yang berada di balon yang sama dibaca sebagai satu ucapan. */
 fun gabungKeBalon(p: List<Paragraf>, balon: List<Kotak>): List<Pair<Paragraf, Kotak?>> =
     p.groupBy { q ->
@@ -37,8 +42,26 @@ fun gabungKeBalon(p: List<Paragraf>, balon: List<Kotak>): List<Pair<Paragraf, Ko
         balon.firstOrNull { x in it.kiri..it.kanan && y in it.atas..it.bawah }
     }.flatMap { (wadah, isi) ->
         if (wadah == null) isi.map { it to null }
-        else listOf(Paragraf(isi.flatMap { it.baris }.sortedBy { it.kotak.atas }) to wadah)
+        else listOf(Paragraf(isi.flatMap { it.baris }).urut() to wadah)
     }
+
+/**
+ * Memilih yang perlu dibaca ulang oleh pembaca manga. Pembaca itu hanya paham potongan kecil tulisan komik:
+ * paragraf web yang diberikan kepadanya dijawab dengan karangan. Jadi teks mendatar yang sudah terbaca jelas tidak ikut.
+ */
+fun khasManga(temuan: List<Temuan>, baris: List<Baris>): List<Temuan> {
+    val isi = temuan.map { t ->
+        baris.filter { b -> (b.kotak.kiri + b.kotak.kanan) / 2 in t.kotak.kiri..t.kotak.kanan && (b.kotak.atas + b.kotak.bawah) / 2 in t.kotak.atas..t.kotak.bawah }
+    }
+    val adaTegak = isi.any { it.isNotEmpty() && Paragraf(it).tegak }
+    return temuan.filterIndexed { i, t ->
+        when {
+            isi[i].isEmpty() -> t.wadah != null || adaTegak
+            Paragraf(isi[i]).tegak -> isi[i].size <= 8
+            else -> t.wadah != null && isi[i].map { it.yakin }.average() < 0.7
+        }
+    }
+}
 
 /** Efek suara di luar balon ("ドドド") hanya menutupi gambarnya bila diterjemahkan. */
 fun efekSuara(b: BlokTeks) = b.wadah == null && b.teks.length <= 6 && b.teks.none { it.han() || it in 'Ａ'..'ｚ' }

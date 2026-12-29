@@ -1,0 +1,176 @@
+package io.github.nyaw216.autotranslate.caption
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowManager
+import android.view.WindowManager.LayoutParams
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.content.edit
+import io.github.nyaw216.autotranslate.R
+import io.github.nyaw216.autotranslate.setelan
+import kotlin.math.abs
+import kotlin.math.min
+
+/** Subtitle melayang. Geser ke atas atau bawah untuk memindahkan, ketuk untuk memunculkan tombolnya. */
+class JendelaCaption(private val ctx: Context, berhenti: () -> Unit) {
+    private val wm = ctx.getSystemService(WindowManager::class.java)
+    private val setelan = ctx.setelan()
+    private val dp = ctx.resources.displayMetrics.density
+    private var tinggi = setelan.getFloat(TINGGI, 0.12f)
+    private var ukuran = setelan.getInt(UKURAN, 1)
+    private var denganAsli = setelan.getBoolean(ASLI, false)
+    private var terpasang = false
+
+    private val berjalan = TeksBerjalan()
+    private val asli = tulisan(ctx.getColor(R.color.kuning)).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.START }
+    private val kini = tulisan(0xFFFFFFFF.toInt()).apply { maxLines = BARIS }
+    private val kotak = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+        background = alas(0xE616181D.toInt(), 14f)
+        setPadding(px(16), px(10), px(16), px(12))
+        addView(asli, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT); addView(kini, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+    }
+    private val tombolAsli = tombol("") { denganAsli = !denganAsli; setelan.edit { putBoolean(ASLI, denganAsli) }; terapkan() }
+    private val kendali = LinearLayout(ctx).apply {
+        background = alas(0xFF16181D.toInt(), 24f)
+        visibility = View.GONE
+        addView(tombol("Ukuran huruf") { ukuran = (ukuran + 1) % HURUF.size; setelan.edit { putInt(UKURAN, ukuran) }; terapkan() })
+        addView(tombolAsli)
+        addView(tombol("Matikan") { berhenti() })
+    }
+
+    @SuppressLint("ClickableViewAccessibility") // ketukan diteruskan ke performClick
+    private val isi = object : LinearLayout(ctx) {
+        private val geser = ViewConfiguration.get(ctx).scaledTouchSlop
+        private var awalY = 0f; private var dari = 0; private var diseret = false
+
+        override fun performClick(): Boolean {
+            super.performClick()
+            kendali.visibility = if (kendali.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            sesuaikan()
+            return true
+        }
+
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { awalY = e.rawY; dari = posisi.y; diseret = false }
+                MotionEvent.ACTION_MOVE -> {
+                    val dy = e.rawY - awalY
+                    if (abs(dy) > geser) diseret = true
+                    if (diseret) {
+                        posisi.y = (dari - dy).toInt().coerceIn(0, (wm.currentWindowMetrics.bounds.height() - height).coerceAtLeast(0))
+                        wm.updateViewLayout(this, posisi)
+                    }
+                }
+                MotionEvent.ACTION_UP -> if (!diseret) performClick() else {
+                    tinggi = posisi.y / wm.currentWindowMetrics.bounds.height().toFloat()
+                    setelan.edit { putFloat(TINGGI, tinggi) }
+                }
+            }
+            return true
+        }
+    }.apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        contentDescription = "Caption. Ketuk untuk pengaturan."
+        addView(kendali, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = px(8) })
+        addView(kotak, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    }
+    private val posisi = LayoutParams(
+        0, LayoutParams.WRAP_CONTENT, LayoutParams.TYPE_APPLICATION_OVERLAY,
+        LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT,
+    ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL }
+
+    init { terapkan(); kini.viewTreeObserver.addOnPreDrawListener(::gulirkan) }
+
+    fun pasang() { letakkan(); wm.addView(isi, posisi); terpasang = true }
+    fun lepas() { if (terpasang) wm.removeView(isi); terpasang = false }
+
+    /** Dipanggil juga saat layar diputar. */
+    fun letakkan() {
+        val b = wm.currentWindowMetrics.bounds
+        posisi.width = min(b.width() - px(24), px(600))
+        posisi.y = (tinggi * b.height()).toInt()
+        if (terpasang) wm.updateViewLayout(isi, posisi)
+    }
+
+    /** Pesan keadaan, misalnya sedang menyiapkan. Null menyembunyikan kotaknya. */
+    fun pesan(teks: String?) {
+        berjalan.kosongkan()
+        asli.visibility = View.GONE
+        kini.gravity = Gravity.CENTER
+        kini.text = teks
+        kini.alpha = 0.8f
+        kotak.visibility = if (teks == null) View.GONE else View.VISIBLE
+        sesuaikan()
+    }
+
+    /** [jadi] adalah terjemahan satu ucapan sejauh ini. Kata yang sudah tampil tidak pernah berubah. */
+    fun tampilkan(teksAsli: String, jadi: String, selesai: Boolean) {
+        asli.text = teksAsli
+        asli.visibility = if (denganAsli) View.VISIBLE else View.GONE
+        if (selesai) berjalan.selesai(jadi) else berjalan.tulis(jadi)
+        if (berjalan.teks.isEmpty()) return // pesan sebelumnya tetap tampil sampai ada yang bisa dibaca
+        kini.gravity = Gravity.START
+        kini.text = berjalan.teks
+        kini.alpha = 1f
+        kotak.visibility = View.VISIBLE
+        sesuaikan()
+    }
+
+    /** Yang terlihat selalu [BARIS] baris terakhir. Dibuang per baris utuh, supaya kata yang tersisa tidak berpindah tempat. */
+    private fun gulirkan(): Boolean {
+        val l = kini.layout ?: return true
+        if (berjalan.teks.isEmpty() || l.lineCount <= BARIS) return true
+        berjalan.gulir(l.getLineStart(l.lineCount - BARIS))
+        kini.text = berjalan.teks
+        return false // bingkai yang belum digulir tidak perlu digambar
+    }
+
+    /** Jendela yang kosong harus benar-benar hilang. Kalau hanya bening, ia menahan sentuhan ke aplikasi di bawahnya. */
+    private fun sesuaikan() {
+        isi.visibility = if (kotak.visibility == View.GONE && kendali.visibility == View.GONE) View.GONE else View.VISIBLE
+    }
+
+    private fun terapkan() {
+        kini.textSize = HURUF[ukuran]
+        asli.textSize = HURUF[ukuran] * 0.8f
+        tombolAsli.text = if (denganAsli) "Tanpa teks asli" else "Teks asli"
+        if (!denganAsli) asli.visibility = View.GONE
+    }
+
+    private fun px(n: Int) = (n * dp).toInt()
+    private fun alas(warna: Int, sudut: Float) = GradientDrawable().apply { setColor(warna); cornerRadius = sudut * dp }
+    private fun tulisan(warna: Int) = TextView(ctx).apply {
+        setTextColor(warna)
+        gravity = Gravity.CENTER
+        setLineSpacing(0f, 1.1f)
+    }
+    private fun tombol(teks: String, aksi: () -> Unit) = TextView(ctx).apply {
+        text = teks
+        textSize = 14f
+        setTextColor(ctx.getColor(R.color.kuning))
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        gravity = Gravity.CENTER
+        minHeight = px(48)
+        setPadding(px(14), 0, px(14), 0)
+        setOnClickListener { aksi() }
+    }
+
+    private companion object {
+        const val BARIS = 2
+        val HURUF = floatArrayOf(16f, 19f, 24f)
+        const val TINGGI = "captionTinggi"
+        const val UKURAN = "captionUkuran"
+        const val ASLI = "captionAsli"
+    }
+}

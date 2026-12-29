@@ -1,7 +1,11 @@
 package io.github.nyaw216.autotranslate
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
+import com.google.ai.edge.litertlm.Conversation
+import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
@@ -38,17 +42,23 @@ object PaketBahasa {
     }
 }
 
-/** Model kecil yang dibiarkan siap di antara dua ketukan, supaya ketukan berikutnya langsung jalan. Hanya dari thread utama. */
+/** Model kecil yang tetap siap sampai lima menit setelah pemakaian terakhir. Hanya dari thread utama. */
 object Hangat {
     private var pembaca: BacaLayar? = null
     private val penerjemah = mutableMapOf<TranslatorOptions, Translator>()
 
-    fun pembaca(ctx: Context) = pembaca ?: BacaLayar(ctx.setelan(), File(ctx.folderModel(), "manga")).also { pembaca = it }
-    fun penerjemah(p: TranslatorOptions) = penerjemah.getOrPut(p) { Translation.getClient(p) }
-
-    fun lepas() {
+    private val nanti = Handler(Looper.getMainLooper())
+    private val lepas = Runnable {
         pembaca?.close(); pembaca = null
         penerjemah.values.forEach { it.close() }; penerjemah.clear()
+    }
+
+    fun pembaca(ctx: Context) = perpanjang().run { pembaca } ?: BacaLayar(ctx.setelan(), File(ctx.folderModel(), "manga")).also { pembaca = it }
+    fun penerjemah(p: TranslatorOptions) = perpanjang().run { penerjemah }.getOrPut(p) { Translation.getClient(p) }
+
+    private fun perpanjang() {
+        nanti.removeCallbacks(lepas)
+        nanti.postDelayed(lepas, MENGANGGUR_MS)
     }
 }
 
@@ -58,7 +68,8 @@ suspend fun terjemahCepat(teks: List<Pair<String, String>>, hasil: (Int, String)
     val belum = mutableSetOf<String>()
     for ((bahasa, isi) in teks.withIndex().groupBy { it.value.second }) {
         val kode = TranslateLanguage.fromLanguageTag(bahasa)
-        if (kode == null || kode !in ada || TUJUAN !in ada) { belum += bahasa; continue }
+        if (kode == null) continue // tidak ada paketnya di ML Kit
+        if (kode !in ada || TUJUAN !in ada) { belum += bahasa; continue }
         val pilihan = TranslatorOptions.Builder().setSourceLanguage(kode).setTargetLanguage(TUJUAN).build()
         val penerjemah = Hangat.penerjemah(pilihan)
         for ((i, t) in isi) hasil(i, penerjemah.translate(t.first).tunggu())
@@ -72,6 +83,9 @@ object Gemma {
     private val kunci = Mutex()
     private var mesin: Engine? = null
     private var pelepas: Job? = null
+    private var obrolan: Conversation? = null
+    private var terpakai = 0 // perkiraan token percakapan caption
+    private val ingatan = ArrayDeque<Pair<String, String>>()
 
     fun ada(ctx: Context) = File(ctx.folderModel(), BERKAS_GEMMA).exists()
 
@@ -85,23 +99,52 @@ object Gemma {
             val isi = bagian.map { teks[it] }
             val terkirim = mutableSetOf<Int>()
             fun kirim(keluaran: CharSequence, selesai: Boolean) = bacaNomor(keluaran.toString(), isi.size, selesai)
-                .forEach { (i, t) -> if (terkirim.add(i)) hasil(bagian[i], t) }
-            val keluaran = StringBuilder()
-            e.createConversation(aturanLayar()).use { c ->
-                try {
-                    c.sendMessageStream(bungkusLayar(isi)).collect {
-                        val potongan = it.toString()
-                        keluaran.append(potongan)
-                        if ('\n' in potongan) kirim(keluaran, selesai = false)
-                    }
-                } catch (e: CancellationException) {
-                    c.cancelProcess() // user sudah menekan Back
-                    throw e
-                }
-            }
-            kirim(keluaran, selesai = true)
+                .forEach { (i, t) -> if (terkirim.add(i)) rapikanJawaban(t)?.let { hasil(bagian[i], it) } }
+            kirim(jawab(e, aturanLayar(), bungkusLayar(isi)) { potongan, sejauhIni -> if ('\n' in potongan) kirim(sejauhIni, selesai = false) }, selesai = true)
             if (terkirim.size < isi.size) Log.w(TAG, "gemma melewatkan ${isi.size - terkirim.size} dari ${isi.size} baris")
         }
+    }
+
+    /** Caption yang baru dinyalakan tidak menyambung video sebelumnya. */
+    suspend fun mulaiCaption(ctx: Context) { if (ada(ctx)) pakai(ctx) { obrolan?.close(); obrolan = null; ingatan.clear() } }
+
+    /** Menerjemahkan potongan ucapan berikutnya. [sejauhIni] menerima seluruh tulisannya selagi model menulis. */
+    suspend fun sambung(ctx: Context, teks: String, sejauhIni: suspend (String) -> Unit): String = pakai(ctx) { e ->
+        // Percakapan yang sama dipakai terus supaya jawabannya cepat dan nyambung, lalu diperbarui sebelum ingatannya penuh.
+        if (terpakai > 1_000) { obrolan?.close(); obrolan = null }
+        val c = obrolan ?: e.createConversation(aturanCaption(ingatan.toList())).also { obrolan = it; terpakai = 0 }
+        try {
+            val jadi = buangSisaAksara(tulis(c, teks) { _, t -> sejauhIni(buangSisaAksara(t.toString())) })
+            terpakai += 10 + jadi.length / 3 + if (adaSisaAksara(teks)) teks.length else teks.length / 3
+            ingatan += teks to jadi
+            if (ingatan.size > 2) ingatan.removeFirst()
+            jadi
+        } catch (e: Exception) {
+            obrolan = null
+            c.close()
+            throw e
+        }
+    }
+
+    private suspend fun jawab(e: Engine, aturan: ConversationConfig, pesan: String, tiapPotong: suspend (String, CharSequence) -> Unit): String {
+        obrolan?.close() // mesin ini hanya melayani satu percakapan
+        obrolan = null
+        return e.createConversation(aturan).use { tulis(it, pesan, tiapPotong) }
+    }
+
+    private suspend fun tulis(c: Conversation, pesan: String, tiapPotong: suspend (String, CharSequence) -> Unit): String {
+        val keluaran = StringBuilder()
+        try {
+            c.sendMessageStream(pesan).collect {
+                val potongan = it.toString()
+                keluaran.append(potongan)
+                tiapPotong(potongan, keluaran)
+            }
+        } catch (batal: CancellationException) {
+            c.cancelProcess() // user sudah menekan Back
+            throw batal
+        }
+        return keluaran.toString()
     }
 
     /** Sebagian HP tidak punya OpenCL. CPU jauh lebih lambat, tetapi tetap jalan. */
@@ -119,7 +162,7 @@ object Gemma {
         } finally {
             pelepas = lingkup.launch {
                 delay(MENGANGGUR_MS)
-                kunci.withLock { mesin?.close(); mesin = null }
+                kunci.withLock { obrolan?.close(); obrolan = null; mesin?.close(); mesin = null }
             }
         }
     }

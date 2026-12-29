@@ -38,7 +38,6 @@ const val TAG = "AutoTranslate"
 class AsistenService : VoiceInteractionService() {
     private var gelembung: Gelembung? = null
     private val nanti = Handler(Looper.getMainLooper())
-    private val dinginkan = Runnable { Hangat.lepas() }
 
     override fun onReady() {
         super.onReady()
@@ -69,15 +68,11 @@ class AsistenService : VoiceInteractionService() {
 
     fun gelembungTampil(ya: Boolean) {
         nanti.removeCallbacksAndMessages(null)
-        if (ya) {
-            segarkan()
-            nanti.postDelayed(dinginkan, MENGANGGUR_MS)
-        } else {
-            gelembung?.sembunyi()
-        }
+        if (ya) segarkan() else gelembung?.sembunyi()
     }
 
-    private fun panggil() {
+    /** Menerjemahkan layar yang sedang tampil. */
+    fun panggil() {
         Gemma.hangatkan(this)
         mulaiMs = SystemClock.elapsedRealtime()
         nanti.removeCallbacksAndMessages(null)
@@ -92,7 +87,7 @@ class AsistenService : VoiceInteractionService() {
     private fun sembunyikan() {
         setelan().edit { putBoolean(GELEMBUNG, false) }
         segarkan()
-        Toast.makeText(this, "Gelembung disembunyikan. Nyalakan lagi dari aplikasi Auto Translate.", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "Gelembung mati. Nyalakan lagi di Auto Translate.", Toast.LENGTH_LONG).show()
     }
 
     companion object {
@@ -180,6 +175,7 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
 
     private suspend fun terjemahkan(asli: Bitmap) {
         val gambar = withContext(Dispatchers.Default) { asli.copy(Bitmap.Config.ARGB_8888, false) }
+        layar.kosongkan() // pesan atau hasil sebelumnya bisa masih tampil
         layar.tampilkan(gambar)
         val px = withContext(Dispatchers.Default) { IntArray(gambar.width * gambar.height).also { gambar.getPixels(it, 0, gambar.width, 0, 0, gambar.width, gambar.height) } }
         val atasIsi = window.window!!.windowManager.currentWindowMetrics.windowInsets
@@ -189,6 +185,7 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
         val final = mutableSetOf<Int>()
         val terisi = mutableSetOf<Int>()
         var adaTeks = false
+        val semua = mutableListOf<Potong>()
         var jumlah = 0
 
         fun kabari() = layar.status(
@@ -218,15 +215,17 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
                 jumlah += b.potong.size
                 kabari()
                 launch { belumAda += terjemahCepat(b.potong.map { it.blok.teks to it.bahasa }) { i, t -> isi(awal + i, t, akurat = false) } }
-                if (adaGemma) launch { haluskan(b.potong) { i, t -> lingkup.launch { isi(awal + i, t, akurat = true) } } }
+                semua += b.potong
             }
+            // Gemma menunggu semuanya terbaca: kalimat di satu halaman saling menjelaskan.
+            if (adaGemma && semua.isNotEmpty()) haluskan(semua) { i, t -> lingkup.launch { isi(i, t, akurat = true) } }
         }
         layar.berhentiMembaca()
         layar.status(null)
         catat("selesai, ${final.size} dari $jumlah oleh Gemma")
         when {
+            belumAda.isNotEmpty() && final.size < jumlah -> tawarkanPaket(belumAda, asli)
             terisi.isNotEmpty() -> Unit
-            jumlah > 0 && belumAda.isNotEmpty() -> tawarkanPaket(belumAda, asli)
             jumlah > 0 -> error("tidak ada satu pun yang diterjemahkan")
             adaTeks -> layar.pesan("Tidak ada bahasa asing", "Teks di layar ini sudah berbahasa Indonesia.")
             else -> layar.pesan("Tidak ada teks di layar ini", "Gulir ke bagian yang ada tulisannya, lalu ketuk gelembungnya lagi.")

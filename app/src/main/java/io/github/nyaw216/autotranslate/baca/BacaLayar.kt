@@ -15,11 +15,11 @@ import io.github.nyaw216.autotranslate.TAG
 import io.github.nyaw216.autotranslate.tunggu
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Teks beserta bahasanya. */
@@ -58,28 +58,30 @@ class BacaLayar(private val setelan: SharedPreferences, private val folderManga:
                 val milikSendiri = cocok(aksara, hasil)
                 val balon = komik.await().mapNotNull { it.wadah }
                 if (milikSendiri) setelan.edit { putString(AKSARA, aksara) }
-                if (milikSendiri && aksara == "ja" && balon.isNotEmpty()) {
-                    val dibaca = ejaManga(px, gambar, komik.await())
-                    emit(Bacaan(dibaca, adaTeks = true))
-                    sudah += dibaca.map { it.blok.wadah ?: it.blok.kotak }
-                }
+                val khas = if (milikSendiri && aksara == "ja") khasManga(komik.await(), hasil.flatMap { it.baris }) else emptyList()
+                ejaManga(px, gambar, khas)
+                sudah += khas.map { it.wadah ?: it.kotak } // termasuk efek suara yang sengaja dilewati
                 // Pengenal Jepang, Korea, dan Mandarin juga membaca huruf Latin, tetapi hanya sekali yang diambil.
                 val ambil = if (milikSendiri) hasil.filter { it.yakin >= 0.3f } else hasil.filter { p -> p.yakin >= 0.6f && p.teks.all { it.code < 0x3000 } }
                 val baru = ambil.filter { p -> sudah.none { bertumpuk(it, p.kotak) } }
                 sudah += baru.map { it.kotak }
-                emit(Bacaan(beriBahasa(gabungKeBalon(gabung(baru), balon)), sudah.isNotEmpty()))
+                emit(Bacaan(beriBahasa(gabungKeBalon(gabung(baru), balon)).filterNot { khas.isNotEmpty() && efekSuara(it.blok) }, sudah.isNotEmpty()))
                 if (milikSendiri) return@coroutineScope
             }
             // Tulisan tangan tegak kadang tidak dikenali ML Kit sama sekali.
-            val sisa = komik.await().filter { t -> t.wadah != null && sudah.none { bertumpuk(it, t.kotak) } }
-            if (sisa.isNotEmpty()) emit(Bacaan(ejaManga(px, gambar, sisa), adaTeks = true))
+            // Kalau sebagian balonnya terbaca, ini komik berbahasa lain, dan membacanya sebagai Jepang hanya mengarang.
+            val sisa = komik.await().filter { it.wadah != null }
+            if (sisa.isNotEmpty() && sisa.none { t -> sudah.any { bertumpuk(it, t.kotak) } }) ejaManga(px, gambar, sisa)
         }
     }
 
-    private suspend fun ejaManga(px: IntArray, gambar: Bitmap, temuan: List<Temuan>): List<Potong> = withContext(Dispatchers.Default) {
-        temuan.mapNotNull { t ->
-            ensureActive()
-            manga.value!!.eja(px, gambar.width, gambar.height, t)?.takeUnless(::efekSuara)?.let { Potong(it.copy(teks = it.teks.replace(TITIK, "…")), "ja") }
+    /** Beberapa balon dibaca bersamaan dan langsung dikirim, jadi balon pertama tidak menunggu yang terakhir. */
+    private suspend fun FlowCollector<Bacaan>.ejaManga(px: IntArray, gambar: Bitmap, temuan: List<Temuan>) {
+        for (sebagian in temuan.chunked(SEKALIGUS)) {
+            val dibaca = coroutineScope {
+                sebagian.map { t -> async(Dispatchers.Default) { manga.value!!.eja(px, gambar.width, gambar.height, t) } }.awaitAll()
+            }
+            emit(Bacaan(dibaca.filterNotNull().filterNot(::efekSuara).map { Potong(it.copy(teks = it.teks.replace(TITIK, "…")), "ja") }, adaTeks = true))
         }
     }
 
@@ -87,7 +89,7 @@ class BacaLayar(private val setelan: SharedPreferences, private val folderManga:
         pengenal.getValue(aksara).value.process(InputImage.fromBitmap(gambar, 0)).tunggu().textBlocks.mapNotNull { b ->
             b.lines.mapNotNull { l ->
                 l.boundingBox?.takeIf { l.text.isNotBlank() }?.let { Baris(Kotak(it.left, it.top, it.right, it.bottom), l.text, l.confidence) }
-            }.takeIf { it.isNotEmpty() }?.let(::Paragraf)
+            }.takeIf { it.isNotEmpty() }?.let { Paragraf(it).urut() }
         }
 
     private suspend fun beriBahasa(p: List<Pair<Paragraf, Kotak?>>): List<Potong> {
@@ -95,7 +97,7 @@ class BacaLayar(private val setelan: SharedPreferences, private val folderManga:
         val teks = layak.map { it.first.teks }
         return layak.zip(bahasaTiapBlok(teks, teks.map { penebak.value.identifyLanguage(it).tunggu() })).mapNotNull { (q, kode) ->
             val (isi, wadah) = q
-            kode?.let { Potong(BlokTeks(isi.kotak, isi.teks, wadah, isi.baris.map { b -> b.kotak.tinggi }.average().toInt()), it) }
+            kode?.let { Potong(BlokTeks(isi.kotak, isi.teks, wadah, if (isi.tegak) 0 else isi.baris.map { b -> b.kotak.tinggi }.average().toInt()), it) }
         }
     }
 
@@ -105,7 +107,10 @@ class BacaLayar(private val setelan: SharedPreferences, private val folderManga:
         if (manga.isInitialized()) manga.value?.close()
     }
 
-    private companion object { const val AKSARA = "aksara" }
+    private companion object {
+        const val AKSARA = "aksara"
+        const val SEKALIGUS = 4
+    }
 }
 
 private val TITIK = Regex("[．.・]{2,}")

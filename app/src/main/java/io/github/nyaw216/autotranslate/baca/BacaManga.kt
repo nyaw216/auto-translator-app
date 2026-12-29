@@ -16,11 +16,12 @@ import kotlin.math.ceil
  */
 class BacaManga(private val folder: File) : AutoCloseable {
     private val env = OrtEnvironment.getEnvironment()
-    private val opsi = OrtSession.SessionOptions().apply { setIntraOpNumThreads(4) }
-    private fun muat(nama: String): OrtSession = env.createSession(File(folder, nama).path, opsi)
-    private val detektor = muat("detector-v4-s_int8.onnx")
-    private val pengode = muat("encoder_model.onnx")
-    private val pengurai = muat("decoder_model_merged.onnx")
+    private fun muat(nama: String, thread: Int): OrtSession =
+        OrtSession.SessionOptions().use { it.setIntraOpNumThreads(thread); env.createSession(File(folder, nama).path, it) }
+    private val detektor = muat("detector-v4-s_int8.onnx", 4)
+    // Satu thread per balon: modelnya kecil, jadi membaca beberapa balon bersamaan jauh lebih cepat daripada membagi satu balon.
+    private val pengode = muat("encoder_model.onnx", 1)
+    private val pengurai = muat("decoder_model_merged.onnx", 1)
     private val kosakata = File(folder, "vocab.txt").readLines()
 
     /** px = ARGB. Hasil berurutan sesuai urutan baca manga: kanan ke kiri, atas ke bawah. */
@@ -33,7 +34,7 @@ class BacaManga(private val folder: File) : AutoCloseable {
         return urutkan(gabungBalon(teks.map { it.kotak }, balon.map { it.kotak })) { it.wadah ?: it.kotak }
     }
 
-    /** Membaca satu temuan sebagai teks Jepang, atau null bila isinya hanya tanda baca. */
+    /** Membaca satu temuan sebagai teks Jepang, atau null bila isinya hanya tanda baca. Boleh dipanggil dari beberapa thread. */
     fun eja(px: IntArray, lebar: Int, tinggi: Int, t: Temuan): BlokTeks? {
         val k = t.kotak
         // Tepi kotak detektor sering memotong huruf paling luar.
@@ -123,7 +124,6 @@ class BacaManga(private val folder: File) : AutoCloseable {
         detektor.close()
         pengode.close()
         pengurai.close()
-        opsi.close()
     }
 
     private companion object {

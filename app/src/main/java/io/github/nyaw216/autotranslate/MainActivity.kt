@@ -1,14 +1,21 @@
 package io.github.nyaw216.autotranslate
 
 import android.animation.ValueAnimator
+import android.app.StatusBarManager
 import android.app.role.RoleManager
+import android.content.ComponentName
+import android.content.SharedPreferences
 import android.content.Intent
+import android.graphics.drawable.Icon
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.RequiresApi
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -37,10 +44,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +70,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
+import io.github.nyaw216.autotranslate.caption.CaptionService
+import io.github.nyaw216.autotranslate.caption.IzinCaption
+import io.github.nyaw216.autotranslate.caption.TombolCaption
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -85,10 +97,21 @@ class MainActivity : ComponentActivity() {
     private var mengunduh by mutableStateOf<String?>(null)
     private var gagal by mutableStateOf(false)
 
+    /** Gelembung bisa dimatikan dengan menyeretnya selagi layar ini terbuka. */
+    private val pantau = SharedPreferences.OnSharedPreferenceChangeListener { s, kunci ->
+        if (kunci == GELEMBUNG) keadaan = keadaan?.copy(gelembung = s.getBoolean(GELEMBUNG, true))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        setelan().registerOnSharedPreferenceChangeListener(pantau)
         enableEdgeToEdge()
         setContent { Tema { keadaan?.let { Halaman(it) } } }
+    }
+
+    override fun onDestroy() {
+        setelan().unregisterOnSharedPreferenceChangeListener(pantau)
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -145,15 +168,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @RequiresApi(33)
+    private fun pasangTombol() {
+        getSystemService(StatusBarManager::class.java).requestAddTileService(
+            ComponentName(this, TombolCaption::class.java), "Caption", Icon.createWithResource(this, R.drawable.ic_notifikasi), mainExecutor,
+        ) { hasil ->
+            if (hasil == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) Toast.makeText(this, "Tombolnya sudah terpasang.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     @Composable
     private fun Halaman(k: Keadaan) {
         val langkah = langkah(k)
         val sekarang = langkah.firstOrNull { !it.beres }
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.weight(1f).widthIn(max = 560.dp).verticalScroll(rememberScrollState())) {
-                Contoh(hidup = sekarang != null, Modifier.padding(top = 16.dp))
+                Contoh(hidup = sekarang != null, Modifier.padding(top = 16.dp)) { AsistenService.aktif?.panggil() }
                 Text(
-                    if (sekarang == null) "Siap dipakai" else "Tiga langkah, sekali saja",
+                    if (sekarang != null) "Tiga langkah, sekali saja" else if (k.gelembung) "Siap dipakai" else "Gelembung mati",
                     Modifier.padding(top = 28.dp).semantics { heading() },
                     style = MaterialTheme.typography.headlineMedium,
                 )
@@ -161,27 +193,27 @@ class MainActivity : ComponentActivity() {
                     langkah.forEachIndexed { i, l -> BarisLangkah(i + 1, l, l === sekarang, bisa = mengunduh == null) }
                 }
             }
-            if (sekarang != null) Button(
-                onClick = sekarang.aksi,
+            val caption by CaptionService.menyala.collectAsState()
+            if (sekarang != null || CaptionService.ada(this@MainActivity)) Button(
+                onClick = sekarang?.aksi ?: { startActivity(IzinCaption.niat(this@MainActivity)) },
                 enabled = mengunduh == null,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.padding(vertical = 16.dp).widthIn(max = 560.dp).fillMaxWidth().heightIn(min = 56.dp),
-            ) { Text(mengunduh?.let { "Mengunduh bahasa $it…" } ?: sekarang.tombol, fontSize = 16.sp, fontWeight = FontWeight.Medium) }
+            ) { Text(mengunduh?.let { "Mengunduh bahasa $it…" } ?: sekarang?.tombol ?: if (caption) "Matikan caption video" else "Nyalakan caption video", fontSize = 16.sp, fontWeight = FontWeight.Medium) }
         }
     }
 
     @Composable
     private fun Siap(k: Keadaan) {
         Text(
-            if (k.gelembung) "Ketuk gelembung di tepi layar, di aplikasi mana pun. Coba di sini dulu. Back untuk kembali."
+            if (k.gelembung) "Ketuk gelembung di tepi layar, di aplikasi mana pun. Coba di sini dulu."
             else "Nyalakan gelembungnya untuk mulai menerjemahkan.",
             Modifier.padding(top = 8.dp, bottom = 16.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        val ubah = { ya: Boolean ->
+        val ubah: (Boolean) -> Unit = { ya ->
             setelan().edit { putBoolean(GELEMBUNG, ya) }
             AsistenService.aktif?.segarkan()
-            keadaan = k.copy(gelembung = ya)
         }
         Row(
             Modifier.fillMaxWidth().toggleable(k.gelembung, role = Role.Switch, onValueChange = ubah).heightIn(min = 64.dp),
@@ -191,6 +223,13 @@ class MainActivity : ComponentActivity() {
             Switch(k.gelembung, onCheckedChange = null)
         }
         HorizontalDivider()
+        if (CaptionService.ada(this) && Build.VERSION.SDK_INT >= 33) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Tombol caption di panel cepat", Modifier.weight(1f))
+                TextButton(::pasangTombol) { Text("Pasang") }
+            }
+            HorizontalDivider()
+        }
         BarisInfo("Bahasa tanpa internet", k.bahasa.filter { it != TUJUAN }.map { PAKET_AWAL[it] ?: it }.sorted().joinToString())
         HorizontalDivider()
         BarisInfo("Terjemahan AI di HP", if (k.gemma) "Aktif" else "Belum terpasang")
@@ -228,14 +267,14 @@ private fun BarisLangkah(nomor: Int, l: Langkah, sekarang: Boolean, bisa: Boolea
 
 /** Panel kecil yang memperlihatkan hasilnya. Setelah siap, teks Jepangnya dibiarkan untuk dicoba dengan gelembung. */
 @Composable
-private fun Contoh(hidup: Boolean, modifier: Modifier) {
+private fun Contoh(hidup: Boolean, modifier: Modifier, terjemahkan: () -> Unit) {
     var jadi by remember { mutableStateOf(hidup) }
     LaunchedEffect(hidup) {
         jadi = hidup
         while (hidup && ValueAnimator.areAnimatorsEnabled()) { delay(2_200); jadi = !jadi }
     }
     Box(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(colorResource(R.color.tinta)).padding(vertical = 44.dp, horizontal = 24.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.clip(RoundedCornerShape(50)).background(Color.White).padding(horizontal = 36.dp, vertical = 24.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.clip(RoundedCornerShape(50)).background(Color.White).clickable(enabled = !hidup, onClickLabel = "Terjemahkan layar ini", onClick = terjemahkan).padding(horizontal = 36.dp, vertical = 24.dp), contentAlignment = Alignment.Center) {
             Crossfade(jadi, animationSpec = tween(220), label = "contoh") {
                 Text(
                     if (it) "Mau pergi ke mana?" else "どこへ行くつもりなの？",

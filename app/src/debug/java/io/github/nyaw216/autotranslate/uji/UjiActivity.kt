@@ -2,7 +2,6 @@ package io.github.nyaw216.autotranslate.uji
 
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
-import android.os.BatteryManager
 import android.os.Bundle
 import android.os.PowerManager
 import android.os.SystemClock
@@ -27,8 +26,6 @@ import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.TranslatorOptions
-import com.k2fsa.sherpa.onnx.OfflineRecognizer
-import com.k2fsa.sherpa.onnx.OnlineRecognizer
 import com.k2fsa.sherpa.onnx.WaveReader
 import io.github.nyaw216.autotranslate.HZ
 import io.github.nyaw216.autotranslate.TAG
@@ -36,9 +33,16 @@ import io.github.nyaw216.autotranslate.aturanTerjemah
 import io.github.nyaw216.autotranslate.bungkus
 import io.github.nyaw216.autotranslate.folderModel
 import io.github.nyaw216.autotranslate.muatGemma
-import io.github.nyaw216.autotranslate.muatNemotron
-import io.github.nyaw216.autotranslate.muatQwen3
+import io.github.nyaw216.autotranslate.caption.AlurCaption
+import io.github.nyaw216.autotranslate.caption.JENDELA
+import io.github.nyaw216.autotranslate.caption.JendelaCaption
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -59,7 +63,7 @@ class UjiActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContent {
             Column(Modifier.safeDrawingPadding().padding(16.dp).verticalScroll(rememberScrollState())) {
-                for (u in listOf("tangkap", "asr", "terjemah", "panas")) Button({ mulai(u) }) { Text("Uji $u") }
+                for (u in listOf("tangkap", "caption", "jendela", "terjemah")) Button({ mulai(u) }) { Text("Uji $u") }
                 baris.forEach { Text(it) }
             }
         }
@@ -82,10 +86,10 @@ class UjiActivity : ComponentActivity() {
         thread(name = "uji") {
             try {
                 when (uji) {
-                    "asr" -> ujiAsr()
+                    "jendela" -> ujiJendela()
+                    "caption" -> ujiCaption(menit = intent.getIntExtra("menit", 0))
                     "terjemah" -> ujiTerjemah()
                     "ocr" -> ujiOcr(this)
-                    "panas" -> ujiPanas(menit = intent.getIntExtra("menit", 15))
                 }
                 catat("$uji: SELESAI")
             } catch (e: Throwable) {
@@ -110,40 +114,40 @@ class UjiActivity : ComponentActivity() {
     private fun contohSuara() = File(folderModel(), "sampel").listFiles { f -> f.extension == "wav" }!!
         .sorted().map { it.nameWithoutExtension to WaveReader.readWaveFromFile(it.path).samples }
 
-    private fun ketik(r: OnlineRecognizer, suara: FloatArray): String {
-        val s = r.createStream("")
-        suara.toList().chunked(HZ / 10).forEach { s.acceptWaveform(it.toFloatArray(), HZ); while (r.isReady(s)) r.decode(s) }
-        s.acceptWaveform(FloatArray(HZ), HZ)
-        s.inputFinished()
-        while (r.isReady(s)) r.decode(s)
-        return r.getResult(s).text.also { s.release() }
-    }
-
-    private fun bacaUlang(r: OfflineRecognizer, suara: FloatArray): String {
-        val s = r.createStream()
-        s.acceptWaveform(suara, HZ)
-        r.decode(s)
-        return r.getResult(s).text.also { s.release() }
-    }
-
-    private fun ujiAsr() {
-        val contoh = contohSuara()
-        for (t in listOf(2, 4)) {
-            val (cepat, muat) = ms { muatNemotron(folderModel(), t) }
-            catat("nemotron thread=$t muat=$muat ms")
-            for ((nama, suara) in contoh) {
-                val (teks, lama) = ms { ketik(cepat, suara) }
-                catat("nemotron t=$t $nama ${"%.1f".format(suara.size / 16000f)}s RTF=${"%.3f".format(lama * 16f / suara.size)} | $teks")
-            }
-            cepat.release()
-            val (akurat, muat2) = ms { muatQwen3(folderModel(), t) }
-            catat("qwen3 thread=$t muat=$muat2 ms")
-            for ((nama, suara) in contoh) {
-                val (teks, lama) = ms { bacaUlang(akurat, suara) }
-                catat("qwen3 t=$t $nama ${"%.1f".format(suara.size / 16000f)}s RTF=${"%.3f".format(lama * 16f / suara.size)} | $teks")
-            }
-            akurat.release()
+    /** Tampilan caption tanpa model: tulisannya datang kata demi kata seperti dari Gemma. */
+    private fun ujiJendela() = runBlocking(Dispatchers.Main) {
+        val j = JendelaCaption(this@UjiActivity) {}
+        j.pasang(); j.pesan("Mendengarkan…"); delay(1_500)
+        for (k in listOf("Jadi, film ini tuh sebenarnya", "cerita soal orang yang terlalu percaya diri,", "dan semua orang di sekitarnya", "udah capek ngingetin dia.", "Makanya aku suka banget sama perannya.")) {
+            val kata = k.split(' ')
+            for (i in 1..kata.size) { j.tampilkan("asli", kata.take(i).joinToString(" "), false); delay(120) }
+            j.tampilkan("asli", k, true); catat("jendela: $k"); delay(700)
         }
+        delay(3_000); j.pesan(null); delay(500); j.lepas()
+    }
+
+    /** Alur caption yang sebenarnya, tetapi suaranya dari berkas dan berjalan sesuai waktu nyata. */
+    private fun ujiCaption(menit: Int) = runBlocking {
+        val daya = getSystemService(PowerManager::class.java)
+        val alur = AlurCaption(this@UjiActivity) { asli, jadi, selesai -> if (selesai) catat("caption: $asli => $jadi") }
+        val siap = CompletableDeferred<Unit>()
+        val kerja = launch(Dispatchers.Default) { alur.jalan { siap.complete(Unit) } }
+        siap.await()
+        val mulai = SystemClock.elapsedRealtime()
+        withContext(Dispatchers.IO) {
+            do for ((nama, suara) in contohSuara()) {
+                catat("caption: berkas $nama, status panas ${daya.currentThermalStatus}")
+                val isi = suara + FloatArray(HZ)
+                val awal = SystemClock.elapsedRealtime()
+                for (i in 0..isi.size - JENDELA step JENDELA) {
+                    (awal + (i + JENDELA) * 1000L / HZ - SystemClock.elapsedRealtime()).let { if (it > 0) Thread.sleep(it) }
+                    alur.masuk(isi.copyOfRange(i, i + JENDELA))
+                }
+            } while (SystemClock.elapsedRealtime() - mulai < menit * 60_000L)
+        }
+        delay(4_000)
+        kerja.cancelAndJoin()
+        alur.lepas()
     }
 
     /** @return terjemahan, ms ke potongan pertama, ms total */
@@ -184,42 +188,5 @@ class UjiActivity : ComponentActivity() {
             }
         }
         File(filesDir, "hasil_terjemah.json").writeText(hasil.toString(1))
-    }
-
-    /** Beban nyata: ucapan berjalan sesuai waktu, dibaca ulang, lalu diterjemahkan. */
-    private fun ujiPanas(menit: Int) {
-        val daya = getSystemService(PowerManager::class.java)
-        val cepat = muatNemotron(folderModel(), 2)
-        val akurat = muatQwen3(folderModel(), 4)
-        val e = muatGemma(this, gpu = true)
-        val contoh = contohSuara()
-        val mulai = SystemClock.elapsedRealtime()
-        var putaran = 0
-        while (SystemClock.elapsedRealtime() - mulai < menit * 60_000L) {
-            val suara = contoh[putaran++ % contoh.size].second
-            val s = cepat.createStream("")
-            val awal = SystemClock.elapsedRealtime()
-            var telatMaks = 0L
-            var i = 0
-            while (i < suara.size) {
-                val akhir = minOf(i + HZ / 10, suara.size)
-                val jatah = awal + akhir * 1000L / HZ
-                (jatah - SystemClock.elapsedRealtime()).let { if (it > 0) Thread.sleep(it) }
-                s.acceptWaveform(suara.copyOfRange(i, akhir), HZ)
-                while (cepat.isReady(s)) cepat.decode(s)
-                telatMaks = maxOf(telatMaks, SystemClock.elapsedRealtime() - jatah)
-                i = akhir
-            }
-            s.release()
-            val (teks, msAkurat) = ms { bacaUlang(akurat, suara) }
-            val (_, _, msGemma) = gemma(e, teks)
-            val suhu = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))!!
-                .getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f
-            catat(
-                "panas ${(SystemClock.elapsedRealtime() - mulai) / 1000}s telat=$telatMaks ms akurat=$msAkurat ms gemma=$msGemma ms " +
-                    "final=${msAkurat + msGemma} ms status=${daya.currentThermalStatus} sisa=${"%.2f".format(daya.getThermalHeadroom(10))} baterai=$suhu C",
-            )
-        }
-        cepat.release(); akurat.release(); e.close()
     }
 }

@@ -10,4 +10,5 @@ keystore.properties
 app/libs/*.aar
 *.litertlm
 *.onnx
+!app/src/main/assets/silero_vad.onnx
 HANDOFF.md

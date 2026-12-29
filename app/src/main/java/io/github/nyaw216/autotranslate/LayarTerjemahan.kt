@@ -30,6 +30,7 @@ import androidx.core.graphics.withTranslation
 import io.github.nyaw216.autotranslate.baca.Kotak
 import io.github.nyaw216.autotranslate.baca.Potong
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -105,6 +106,8 @@ class LayarTerjemahan(ctx: Context, private val tutup: () -> Unit) : FrameLayout
         kosongkan()
     }
 
+    private var mulaiY = 0f
+
     fun kosongkan() {
         gambar = null
         tambalan.clear()
@@ -178,7 +181,10 @@ class LayarTerjemahan(ctx: Context, private val tutup: () -> Unit) : FrameLayout
 
     @SuppressLint("ClickableViewAccessibility") // isi seluruh terjemahan ada di contentDescription
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (e.actionMasked == MotionEvent.ACTION_UP && gambar != null) {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) mulaiY = e.y
+        // Menggulir berarti user mau lanjut membaca, jadi tidak perlu Back dulu.
+        if (e.actionMasked == MotionEvent.ACTION_MOVE && abs(e.y - mulaiY) > 64 * dp) { mulaiY = Float.NaN; tutup() }
+        if (e.actionMasked == MotionEvent.ACTION_UP && gambar != null && !mulaiY.isNaN()) {
             val x = e.x + letak[0]; val y = e.y + letak[1]
             val kena = tambalan.lastOrNull { it.teks != null && it.alas.contains(x, y) }
             if (kena != null) rincian(kena) else tutupKartu()
@@ -203,7 +209,16 @@ class LayarTerjemahan(ctx: Context, private val tutup: () -> Unit) : FrameLayout
                 }
             }
             // Semua alas dulu baru tulisannya, supaya alas tidak menutupi tulisan di sebelahnya.
-            if (!asli) for (t in tambalan) t.susunan?.let { s -> withTranslation(t.bidang.left, t.bidang.top) { s.draw(this) } }
+            if (!asli) for (t in tambalan) t.susunan?.let { s ->
+                withTranslation(t.bidang.left, t.bidang.top) {
+                    if (t.alasnya.balon != null) { // garis luar sewarna balon, supaya kata yang menyentuh tepi balon tetap terbaca
+                        s.paint.apply { style = Paint.Style.STROKE; strokeWidth = textSize / 4; strokeJoin = Paint.Join.ROUND; color = t.warna.latar }
+                        s.draw(this)
+                        s.paint.apply { style = Paint.Style.FILL; color = t.warna.tinta }
+                    }
+                    s.draw(this)
+                }
+            }
             (sapuan?.animatedValue as? Float)?.let { f ->
                 val y = f * b.height
                 withTranslation(0f, y) { drawRect(0f, -120 * dp, b.width.toFloat(), 0f, sinar) }
@@ -228,9 +243,11 @@ class LayarTerjemahan(ctx: Context, private val tutup: () -> Unit) : FrameLayout
         val blok = t.potong.blok
         val teks = t.teks!!
         val lebarLayar = gambar!!.width
-        val bubble = blok.wadah != null
+        // Teks tegak di luar bubble juga diperlakukan sebagai ruang yang harus diisi, bukan sebagai baris.
+        val wadah = blok.wadah ?: blok.kotak.takeIf { blok.tinggiBaris == 0 }
+        val bubble = wadah != null
         val ruang = when {
-            bubble -> blok.wadah!!.let { it.copy(kiri = it.kiri + it.lebar / 10, kanan = it.kanan - it.lebar / 10, atas = it.atas + it.tinggi / 10, bawah = it.bawah - it.tinggi / 10) }
+            wadah != null -> if (blok.wadah == null) wadah else wadah.let { it.copy(kiri = it.kiri + it.lebar / 10, kanan = it.kanan - it.lebar / 10, atas = it.atas + it.tinggi / 10, bawah = it.bawah - it.tinggi / 10) }
             blok.tinggi() <= 1.6 * blok.tinggiBaris -> ruangBebas(blok.kotak, tambalan.map { it.potong.blok.kotak }, lebarLayar, px(8))
             else -> blok.kotak.copy(kanan = min(blok.kotak.kanan + blok.tinggiBaris, lebarLayar - px(8)))
         }

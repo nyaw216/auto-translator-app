@@ -5,10 +5,12 @@
         <activity
             android:name=".uji.UjiActivity"
             android:exported="true"
+            android:permission="android.permission.DUMP"
             android:launchMode="singleTop" />
         <activity
             android:name=".uji.HalamanUji"
-            android:exported="true" />
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
         <service
             android:name=".uji.TangkapService"
             android:exported="false"

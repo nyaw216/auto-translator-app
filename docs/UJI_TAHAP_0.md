@@ -7,7 +7,7 @@
 | Pertanyaan | Jawaban |
 | --- | --- |
 | Bisa menangkap layar tanpa dialog? | **Ya.** Jalur asisten berhasil 3 dari 3 di HP dan di emulator |
-| Audio internal YouTube tertangkap? | **Ya di emulator** (Pixel 10, Android 17). Di HP belum diuji |
+| Audio internal YouTube tertangkap? | **Ya,** di HP dan emulator. Video di Google Drive juga |
 | Audio video di Chrome tertangkap? | Belum diuji. Kode Chromium mengizinkannya |
 | Pengenal suara cukup cepat? | **Ya** |
 | Terjemahan AI lebih baik dari ML Kit? | **Ya, jauh,** setelah instruksinya diperbaiki |
@@ -93,4 +93,8 @@ Memori ketiga model sekaligus: 6,9 GB (termasuk 2,3 GB swap). Muat pertama Gemma
 | --- | --- | --- |
 | [Nemotron 3.5 560 ms int8](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11.tar.bz2) | 475 MB | `c6bf5e0df765f9d5b43bc9e0536d4b4b3e7d40bdf5ecf13e45f134c51c05ae3a` |
 | [Qwen3-ASR 0.6B int8](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2) | 879 MB | `393f8a14e2f5fb96746aaab342997a40641001fbd5bf9592a080a8329178ee96` |
+| [Detektor bubble](https://huggingface.co/ogkalu/comic-text-and-bubble-detector/resolve/16e8a622f91fabc6b5b65c96d32d1183f8843546/detector-v4-s_int8.onnx) | 11 MB | `5fe9e4f576e49d4e7e8b0e029d6d3cdc252abd4694113e1cae120e62c931ea79` |
+| manga-ocr 2025 [encoder](https://huggingface.co/artsaraiva/manga-ocr-2025-onnx-past/resolve/151898756903f03a2682fa6be4507dfeff71fb7e/encoder_model.onnx) | 22 MB | `2398ca8799bcc30a6240f2f309b3f9a1b697b5192afa9231338d2f69c3f866ef` |
+| manga-ocr 2025 [decoder](https://huggingface.co/artsaraiva/manga-ocr-2025-onnx-past/resolve/151898756903f03a2682fa6be4507dfeff71fb7e/decoder_model_merged.onnx) | 118 MB | `ac0ac6f48fa89bbfff1ab8d53ffcaa76839a72b145fe20a70923dc59b0b9349e` |
+| manga-ocr 2025 [vocab](https://huggingface.co/artsaraiva/manga-ocr-2025-onnx-past/resolve/151898756903f03a2682fa6be4507dfeff71fb7e/vocab.txt) | 24 KB | `344fbb6b8bf18c57839e924e2c9365434697e0227fac00b88bb4899b78aa594d` |
 | [Gemma 4 E2B](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm) | 2,48 GB | `3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415` |

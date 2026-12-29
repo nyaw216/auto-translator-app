@@ -70,4 +70,36 @@ class SaringTest {
         assertFalse(efekSuara(BlokTeks(k, "ドドドド", wadah = k)))
         assertFalse(efekSuara(BlokTeks(k, "次の日")))
     }
+
+    @Test fun `kolom tegak dibaca dari kanan ke kiri, walau atasnya tidak persis sejajar`() {
+        val balon = Kotak(0, 0, 200, 200)
+        val kiri = p(40, 18, 60, 160, "不要忘记"); val tengah = p(80, 22, 100, 160, "明天早上"); val kanan = p(120, 20, 140, 160, "千万")
+        assertEquals(listOf("千万明天早上不要忘记"), gabungKeBalon(listOf(kiri, tengah, kanan), listOf(balon)).map { it.first.teks })
+        assertTrue(kanan.tegak)
+        assertFalse(p(0, 0, 300, 40, "Teks biasa").tegak)
+    }
+
+    // Ukurannya diambil dari halaman web, layar utama aplikasi ini, dan halaman manga sungguhan.
+    private fun b(kiri: Int, atas: Int, lebar: Int, tinggi: Int, yakin: Float, teks: String = "いろはに") = Baris(Kotak(kiri, atas, kiri + lebar, atas + tinggi), teks, yakin)
+
+    @Test fun `teks web yang sudah terbaca jelas tidak dibaca ulang sebagai manga`() {
+        val paragraf = Temuan(Kotak(24, 199, 1056, 1027), null)
+        val tombol = Temuan(Kotak(400, 1082, 689, 1165), Kotak(380, 1070, 710, 1180))
+        assertEquals(emptyList<Temuan>(), khasManga(listOf(paragraf, tombol), listOf(b(40, 210, 941, 60, 0.82f), b(40, 300, 913, 39, 0.88f), b(440, 1100, 204, 40, 0.74f))))
+    }
+
+    @Test fun `kolom tegak, tulisan meragukan, dan balon yang tak terbaca memakai pembaca manga`() {
+        val tegak = Temuan(Kotak(800, 0, 950, 300), Kotak(780, 0, 970, 320))
+        val ragu = Temuan(Kotak(400, 0, 600, 100), Kotak(390, 0, 610, 110))
+        val kosong = Temuan(Kotak(0, 0, 100, 300), Kotak(0, 0, 110, 310))
+        val pinggir = Temuan(Kotak(0, 600, 60, 900), null)
+        val semua = listOf(tegak, ragu, kosong, pinggir)
+        assertEquals(semua, khasManga(semua, listOf(b(810, 10, 38, 212, 0.68f), b(880, 10, 41, 209, 0.81f), b(410, 20, 160, 30, 0.55f))))
+        assertEquals("tanpa kolom tegak ini bukan manga Jepang", listOf(kosong), khasManga(listOf(kosong, pinggir), emptyList()))
+    }
+
+    @Test fun `halaman novel tegak terlalu panjang untuk pembaca manga`() {
+        val novel = Temuan(Kotak(0, 0, 1000, 1500), null)
+        assertEquals(emptyList<Temuan>(), khasManga(listOf(novel), List(14) { b(20 + it * 70, 10, 40, 1400, 0.8f) }))
+    }
 }
