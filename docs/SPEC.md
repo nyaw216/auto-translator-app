@@ -1,4 +1,4 @@
-# Auto Translate App: spesifikasi
+# Ngeh: spesifikasi
 
 Status: **revisi 4, disetujui** (30 Desember 2026). Hasil tahap 0 ada di [UJI_TAHAP_0.md](UJI_TAHAP_0.md).
 

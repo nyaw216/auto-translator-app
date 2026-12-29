@@ -83,7 +83,7 @@ class Gelembung(ctx: Context, ketuk: () -> Unit, tahan: () -> Unit, sembunyikan:
     }
 
     private inner class Tombol(ctx: Context, private val ketuk: () -> Unit, private val tahan: () -> Unit, private val sembunyikan: () -> Unit) :
-        Bulatan(ctx, R.drawable.ic_gelembung, 0.62f) {
+        Bulatan(ctx, R.drawable.ic_gelembung, 0.74f) {
         private val geser = ViewConfiguration.get(ctx).scaledTouchSlop
         private var awalX = 0f; private var awalY = 0f; private var dariX = 0; private var dariY = 0
         private var diseret = false

@@ -1,6 +1,6 @@
-# Auto Translate
+# Ngeh
 
-Aplikasi Android yang menerjemahkan apa pun di layar HP, langsung di tempatnya, tanpa langganan dan tanpa mengirim isi layar ke internet.
+Biar langsung ngeh. Aplikasi Android yang menerjemahkan apa pun di layar HP, langsung di tempatnya, tanpa langganan dan tanpa mengirim isi layar ke internet.
 
 - **Mode Teks:** ketuk gelembung melayang di web, aplikasi, gambar, atau manga. Terjemahannya menimpa teks asli, lalu tekan Back untuk lanjut membaca.
 - **Mode Caption:** subtitle terjemahan melayang untuk video yang tidak punya CC.
