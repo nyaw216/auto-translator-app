@@ -206,7 +206,8 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Siap(k: Keadaan) {
         Text(
-            if (k.gelembung) "Ketuk gelembung di tepi layar, di aplikasi mana pun. Coba di sini dulu."
+            if (k.gelembung) if (CaptionService.ada(this)) "Di aplikasi mana pun, ketuk gelembung untuk menerjemahkan layar, tahan untuk caption video."
+                else "Di aplikasi mana pun, ketuk gelembung untuk menerjemahkan layar."
             else "Nyalakan gelembungnya untuk mulai menerjemahkan.",
             Modifier.padding(top = 8.dp, bottom = 16.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,

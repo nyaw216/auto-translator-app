@@ -21,6 +21,8 @@ import android.view.WindowManager
 import android.widget.Toast
 import androidx.core.content.edit
 import io.github.nyaw216.autotranslate.baca.Potong
+import io.github.nyaw216.autotranslate.caption.CaptionService
+import io.github.nyaw216.autotranslate.caption.IzinCaption
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,16 +39,19 @@ const val TAG = "AutoTranslate"
 /** Selalu dijalankan sistem selama aplikasi ini menjadi asisten, jadi gelembungnya dipasang di sini. */
 class AsistenService : VoiceInteractionService() {
     private var gelembung: Gelembung? = null
+    private val lingkup = MainScope()
     private val nanti = Handler(Looper.getMainLooper())
 
     override fun onReady() {
         super.onReady()
         aktif = this
         segarkan()
+        lingkup.launch { CaptionService.menyala.collect { gelembung?.caption = it } }
     }
 
     override fun onShutdown() {
         aktif = null
+        lingkup.cancel()
         gelembung?.lepas()
         gelembung = null
         super.onShutdown()
@@ -60,7 +65,7 @@ class AsistenService : VoiceInteractionService() {
     /** Menyesuaikan gelembung dengan izin dan setelan terbaru. */
     fun segarkan() {
         if (Settings.canDrawOverlays(this) && setelan().getBoolean(GELEMBUNG, true)) {
-            (gelembung ?: Gelembung(this, ::panggil, ::sembunyikan).also { gelembung = it }).tampil()
+            (gelembung ?: Gelembung(this, ::panggil, { startActivity(IzinCaption.niat(this)) }, ::sembunyikan).also { gelembung = it; it.caption = CaptionService.menyala.value }).tampil()
         } else {
             gelembung?.lepas()
         }

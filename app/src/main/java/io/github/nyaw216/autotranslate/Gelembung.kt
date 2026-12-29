@@ -16,11 +16,13 @@ import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.view.animation.DecelerateInterpolator
 import androidx.core.content.edit
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-/** Tombol melayang di atas aplikasi lain. Ketuk untuk menerjemahkan, seret ke bawah untuk menyembunyikan. */
-class Gelembung(ctx: Context, ketuk: () -> Unit, sembunyikan: () -> Unit) {
+/** Tombol melayang di atas aplikasi lain. Ketuk untuk menerjemahkan layar, tahan untuk caption, seret ke bawah untuk menyembunyikan. */
+class Gelembung(ctx: Context, ketuk: () -> Unit, tahan: () -> Unit, sembunyikan: () -> Unit) {
     private val wm = ctx.getSystemService(WindowManager::class.java)
     private val setelan = ctx.setelan()
     private val dp = ctx.resources.displayMetrics.density
@@ -31,8 +33,12 @@ class Gelembung(ctx: Context, ketuk: () -> Unit, sembunyikan: () -> Unit) {
         y = (72 * dp).toInt()
     }
     private val posisi = parameter(0).apply { gravity = Gravity.TOP or Gravity.START }
-    private val tombol = Tombol(ctx, ketuk, sembunyikan)
+    private val tombol = Tombol(ctx, ketuk, tahan, sembunyikan)
     private var terpasang = false
+
+    /** Cincin kuning menandai caption sedang menyala. */
+    var caption = false
+        set(ya) { field = ya; tombol.segarkan() }
 
     fun tampil() {
         if (!terpasang) { letakkan(); wm.addView(tombol, posisi); terpasang = true }
@@ -64,7 +70,7 @@ class Gelembung(ctx: Context, ketuk: () -> Unit, sembunyikan: () -> Unit) {
     private open class Bulatan(ctx: Context, ikon: Int, private val isi: Float) : View(ctx) {
         private val gambar = ctx.getDrawable(ikon)!!
         private val cat = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ctx.getColor(R.color.tinta) }
-        private val tepi = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x40FFFFFF; style = Paint.Style.STROKE; strokeWidth = resources.displayMetrics.density }
+        protected val tepi = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x40FFFFFF; style = Paint.Style.STROKE; strokeWidth = resources.displayMetrics.density }
 
         override fun onDraw(canvas: Canvas) {
             val r = width * 0.4f
@@ -76,14 +82,24 @@ class Gelembung(ctx: Context, ketuk: () -> Unit, sembunyikan: () -> Unit) {
         }
     }
 
-    private inner class Tombol(ctx: Context, private val ketuk: () -> Unit, private val sembunyikan: () -> Unit) :
+    private inner class Tombol(ctx: Context, private val ketuk: () -> Unit, private val tahan: () -> Unit, private val sembunyikan: () -> Unit) :
         Bulatan(ctx, R.drawable.ic_gelembung, 0.62f) {
         private val geser = ViewConfiguration.get(ctx).scaledTouchSlop
         private var awalX = 0f; private var awalY = 0f; private var dariX = 0; private var dariY = 0
         private var diseret = false
         private var diTarget = false
+        private var ditahan = false
+        private val tungguTahan = Runnable { ditahan = true; performLongClick() }
 
-        init { contentDescription = "Terjemahkan layar" }
+        init { contentDescription = "Terjemahkan layar"; segarkan() }
+
+        fun segarkan() {
+            tepi.color = if (caption) context.getColor(R.color.kuning) else 0x40FFFFFF
+            tepi.strokeWidth = (if (caption) 3 else 1) * dp
+            stateDescription = if (caption) "Caption menyala" else null
+            ViewCompat.replaceAccessibilityAction(this, AccessibilityActionCompat.ACTION_LONG_CLICK, if (caption) "Matikan caption" else "Nyalakan caption") { _, _ -> performLongClick() }
+            invalidate()
+        }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             systemGestureExclusionRects = listOf(Rect(0, 0, width, height))
@@ -96,23 +112,30 @@ class Gelembung(ctx: Context, ketuk: () -> Unit, sembunyikan: () -> Unit) {
             return true
         }
 
+        override fun performLongClick(): Boolean {
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            tahan()
+            return true
+        }
+
         @SuppressLint("ClickableViewAccessibility") // performClick dipanggil di ACTION_UP
         override fun onTouchEvent(e: MotionEvent): Boolean {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    awalX = e.rawX; awalY = e.rawY; dariX = posisi.x; dariY = posisi.y; diseret = false
+                    awalX = e.rawX; awalY = e.rawY; dariX = posisi.x; dariY = posisi.y; diseret = false; ditahan = false
+                    postDelayed(tungguTahan, ViewConfiguration.getLongPressTimeout().toLong())
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - awalX; val dy = e.rawY - awalY
-                    if (!diseret && hypot(dx, dy) > geser) { diseret = true; wm.addView(target, posisiTarget) }
+                    if (!diseret && !ditahan && hypot(dx, dy) > geser) { diseret = true; removeCallbacks(tungguTahan); wm.addView(target, posisiTarget) }
                     if (diseret) {
                         posisi.x = dariX + dx.roundToInt(); posisi.y = dariY + dy.roundToInt()
                         wm.updateViewLayout(this, posisi)
                         periksaTarget()
                     }
                 }
-                MotionEvent.ACTION_UP -> if (diseret) selesaiSeret() else performClick()
-                MotionEvent.ACTION_CANCEL -> if (diseret) selesaiSeret()
+                MotionEvent.ACTION_UP -> { removeCallbacks(tungguTahan); if (diseret) selesaiSeret() else if (!ditahan) performClick() }
+                MotionEvent.ACTION_CANCEL -> { removeCallbacks(tungguTahan); if (diseret) selesaiSeret() }
             }
             return true
         }
