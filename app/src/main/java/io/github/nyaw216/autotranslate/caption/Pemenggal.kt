@@ -34,6 +34,7 @@ class Pemenggal {
     private var tahapDibaca = 0
     private var lalu: Dengaran? = null
     private var dibuang = 0
+    private var ekor = "" // kalimat terakhir, bila dipotong selagi orangnya masih bicara
 
     /** Jarak antarpembacaan. Makin rapat makin cepat captionnya muncul, sebatas kemampuan HP. */
     @Volatile var jarak = 2.5f
@@ -78,7 +79,9 @@ class Pemenggal {
             (a..maxOf(a, minOf(bingkai(lanjut) - 1, p.n - 1))).minBy { b -> peluang[b] * 0.01 + (b * JENDELA until (b + 1) * JENDELA).sumOf { suara[it].toDouble() * suara[it] } }
         }
         val selesai = minOf(detik(potong), d.waktu[i] + 0.2f)
-        return Kalimat(d.sampai[i].trim(), selesai - d.waktu[0], detik(n) - selesai).also {
+        val teks = if (d.waktu[0] < 0.5f) tanpaUlangan(ekor, d.sampai[i].trim()) else d.sampai[i].trim()
+        ekor = if (i < d.sampai.lastIndex) teks else ""
+        return Kalimat(teks, selesai - d.waktu[0], detik(n) - selesai).also {
             buang(potong)
             if (n > bingkai(1.5f)) dibaca = 0
         }
@@ -113,16 +116,16 @@ internal fun cariBatas(d: Dengaran, panjang: Float, ujung: Float, diam: Float): 
     val tuntas = TUNTAS.containsMatchIn(d.teks)
     if (berhentiAwal(d, ujung)) return akhir
     if (diam >= 0.7f && (tuntas || cukup(d.teks) || diam >= 1.5f) || diam >= 0.3f && tuntas && cukup(d.teks)) return akhir
-    // Tulisan di detik terakhir masih bisa berubah setelah sambungannya terdengar.
-    val boleh = (0 until akhir).filter { d.utuh(it) && panjang - d.waktu[it] >= 1f }
-    boleh.lastOrNull { TUNTAS.containsMatchIn(d.sampai[it]) && cukup(d.sampai[it]) }?.let { return it }
+    // Tulisan di ujung simpanan masih bisa berubah setelah sambungannya terdengar.
+    fun boleh(jeda: Float) = (0 until akhir).filter { d.utuh(it) && panjang - d.waktu[it] >= jeda }
+    boleh(0.6f).lastOrNull { TUNTAS.containsMatchIn(d.sampai[it]) && cukup(d.sampai[it]) }?.let { return it }
     if (panjang < 7f) return null
     fun nilai(i: Int) = minOf(1f, d.waktu[i + 1] - d.waktu[i]) * 2 + when {
         ANAK_KALIMAT.containsMatchIn(d.sampai[i]) -> 2f
         PARTIKEL.containsMatchIn(d.sampai[i]) -> 0.8f
         else -> 0f
     }
-    return boleh.filter { d.waktu[it] >= 2.5f }.maxByOrNull { nilai(it) + 0.12f * d.waktu[it] }?.takeIf { nilai(it) >= 2f || panjang >= 11f }
+    return boleh(1f).filter { d.waktu[it] >= 2.5f }.maxByOrNull { nilai(it) + 0.12f * d.waktu[it] }?.takeIf { nilai(it) >= 2f || panjang >= 11f }
 }
 
 private fun cukup(t: String) = t.split(' ').size >= 4 || t.count { it.isLetterOrDigit() && it.code >= 0x3000 } >= 10
@@ -130,6 +133,14 @@ private fun cukup(t: String) = t.split(' ').size >= 4 || t.count { it.isLetterOr
 private val TUNTAS = Regex("[。？！?!…]$|(?<!\\d|\\b(?:Mr|Ms|Mrs|Dr|vs))\\.$")
 private val ANAK_KALIMAT = Regex("(?:です|ます|ました|でした|ません|んだ|のよ|よね|だよ|だね|わけ|けど|けれども?|から|ので|んで|よ|ね|[、，,])$")
 private val PARTIKEL = Regex("[てでがしとはもにたるらさ]$")
+
+/** Potongan di tengah ucapan kadang membuat kata terakhirnya terdengar lagi di awal sambungannya. */
+internal fun tanpaUlangan(sebelum: String, teks: String): String {
+    val latin = sebelum.lastOrNull()?.let { it.code < 0x3000 } ?: return teks
+    val ulang = if (latin) teks.substringBefore(' ').takeIf { it.any(Char::isLetter) && it.equals(sebelum.substringAfterLast(' '), ignoreCase = true) }
+    else (5 downTo 2).map(sebelum::takeLast).firstOrNull { t -> teks.startsWith(t) && t.all(Char::isLetter) }
+    return teks.drop(ulang?.length ?: 0).trimStart(' ', '、', ',').ifEmpty { teks }
+}
 
 /** Gumaman dan sahutan pendek hanya mengganggu bila ikut tampil. */
 fun layakTampil(teks: String) = teks.any { it.isLetter() } && !GUMAM.matches(teks)

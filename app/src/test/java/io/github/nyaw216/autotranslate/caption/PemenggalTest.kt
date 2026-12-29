@@ -90,6 +90,16 @@ class PemenggalTest {
         assertTrue(s.size <= 30 * HZ && s.last() == bingkai.toFloat())
     }
 
+    @Test fun `ekor kata yang terdengar lagi di sambungannya dibuang`() {
+        assertEquals("なんかじわじわ聞いてきて", tanpaUlangan("収録が終わって帰ってから", "から、なんかじわじわ聞いてきて"))
+        assertEquals("なんとかになれないぞ。", tanpaUlangan("見たらそのなんかそれは素敵", "それは素敵なんとかになれないぞ。"))
+        assertEquals("go home", tanpaUlangan("because I want to", "to go home"))
+        // Yang bukan ulangan tetap utuh.
+        assertEquals("them all", tanpaUlangan("we saw the", "them all"))
+        assertEquals("そうですね", tanpaUlangan("それはそう。", "そうですね"))
+        assertEquals("から", tanpaUlangan("帰ってから", "から"))
+    }
+
     @Test fun `gumaman tidak menjadi caption`() {
         for (t in listOf("うん。", "うん、はい。", "。", "Yeah.", "そうですね。", "Mm-hmm.", "")) assertTrue(t, !layakTampil(t))
         for (t in listOf("ひどいね。", "He loses, yes.", "네, 맞아요.")) assertTrue(t, layakTampil(t))
