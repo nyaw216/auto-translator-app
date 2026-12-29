@@ -27,7 +27,7 @@ class IzinCaption : ComponentActivity() {
     private val rekam = registerForActivityResult(StartActivityForResult()) {
         val izin = it.data
         if (izin != null) { CaptionService.mulai(this, izin); setelan().edit { putBoolean(PAHAM, true) } }
-        else Toast.makeText(this, "Caption belum menyala. Tanpa izin itu, suara videonya tidak bisa dibaca.", Toast.LENGTH_LONG).show()
+        else Toast.makeText(this, "Caption belum menyala karena izinnya belum diberikan.", Toast.LENGTH_LONG).show()
         finish()
     }
     private val izin = registerForActivityResult(RequestMultiplePermissions()) {
@@ -52,7 +52,7 @@ class IzinCaption : ComponentActivity() {
 
     private fun mintaRekam() {
         val m = getSystemService(MediaProjectionManager::class.java)
-        if (!setelan().getBoolean(PAHAM, false)) Toast.makeText(this, "Android menyebutnya merekam layar. Yang dibaca hanya suaranya, dan tidak disimpan.", Toast.LENGTH_LONG).show()
+        if (!setelan().getBoolean(PAHAM, false)) Toast.makeText(this, "Hanya suara videonya yang dibaca, dan tidak disimpan.", Toast.LENGTH_LONG).show()
         // Seluruh layar, supaya suaranya tetap terbaca saat berpindah aplikasi. Gambarnya tidak diambil.
         rekam.launch(if (Build.VERSION.SDK_INT >= 34) m.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()) else m.createScreenCaptureIntent())
     }

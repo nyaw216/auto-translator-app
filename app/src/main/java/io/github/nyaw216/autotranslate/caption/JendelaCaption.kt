@@ -18,8 +18,13 @@ import android.view.WindowManager.LayoutParams
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.edit
+import io.github.nyaw216.autotranslate.GELEMBUNG
 import io.github.nyaw216.autotranslate.R
+import io.github.nyaw216.autotranslate.SISI_GELEMBUNG
+import io.github.nyaw216.autotranslate.atasGelembung
+import io.github.nyaw216.autotranslate.hindariGelembung
 import io.github.nyaw216.autotranslate.setelan
+import io.github.nyaw216.autotranslate.tepiSistem
 import io.github.nyaw216.autotranslate.tujuan
 import kotlin.math.abs
 import kotlin.math.min
@@ -75,7 +80,8 @@ class JendelaCaption(private val ctx: Context, berhenti: () -> Unit) {
                     val dy = e.rawY - awalY
                     if (abs(dy) > geser) diseret = true
                     if (diseret) {
-                        posisi.y = (dari - dy).toInt().coerceIn(0, (wm.currentWindowMetrics.bounds.height() - height).coerceAtLeast(0))
+                        val bawah = wm.tepiSistem().second
+                        posisi.y = (dari - dy).toInt().coerceIn(bawah, (wm.currentWindowMetrics.bounds.height() - height).coerceAtLeast(bawah))
                         wm.updateViewLayout(this, posisi)
                     }
                 }
@@ -113,7 +119,10 @@ class JendelaCaption(private val ctx: Context, berhenti: () -> Unit) {
         posisi.width = min(b.width() - px(24), px(600))
         baris = if (b.width() > b.height()) 2 else 3 // di layar mendatar videonya jangan sampai tertutup
         kini.maxLines = baris
-        posisi.y = (tinggi * b.height()).toInt()
+        posisi.y = (tinggi * b.height()).toInt().coerceAtLeast(wm.tepiSistem().second)
+        val sisi = px(SISI_GELEMBUNG)
+        // Di layar mendatar captionnya di tengah, jauh dari gelembung.
+        if (setelan.getBoolean(GELEMBUNG, true) && (b.width() - posisi.width) / 2 < sisi) posisi.y = hindariGelembung(posisi.y, b.height(), wm.atasGelembung(setelan, sisi), sisi)
         susunKendali()
         if (terpasang) wm.updateViewLayout(isi, posisi)
     }

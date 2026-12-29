@@ -3,6 +3,7 @@ package io.github.nyaw216.autotranslate
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PixelFormat
@@ -12,6 +13,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.view.animation.DecelerateInterpolator
@@ -21,12 +23,14 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.Accessibilit
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
+const val SISI_GELEMBUNG = 60 // dp
+
 /** Tombol melayang di atas aplikasi lain. Ketuk untuk menerjemahkan layar, tahan untuk caption, seret ke bawah untuk menyembunyikan. */
 class Gelembung(ctx: Context, ketuk: () -> Unit, tahan: () -> Unit, sembunyikan: () -> Unit) {
     private val wm = ctx.getSystemService(WindowManager::class.java)
     private val setelan = ctx.setelan()
     private val dp = ctx.resources.displayMetrics.density
-    private val sisi = (60 * dp).toInt()
+    private val sisi = (SISI_GELEMBUNG * dp).toInt()
     private val target = Bulatan(ctx, R.drawable.ic_tutup, 0.5f)
     private val posisiTarget = parameter(LayoutParams.FLAG_NOT_TOUCHABLE).apply {
         gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
@@ -63,7 +67,7 @@ class Gelembung(ctx: Context, ketuk: () -> Unit, tahan: () -> Unit, sembunyikan:
     fun letakkan() {
         val b = wm.currentWindowMetrics.bounds
         posisi.x = if (setelan.getBoolean("kanan", true)) b.width() - sisi else 0
-        posisi.y = (setelan.getFloat("tinggi", 0.66f) * b.height()).toInt().coerceIn(0, b.height() - sisi)
+        posisi.y = wm.atasGelembung(setelan, sisi)
         if (terpasang) wm.updateViewLayout(tombol, posisi)
     }
 
@@ -164,11 +168,34 @@ class Gelembung(ctx: Context, ketuk: () -> Unit, tahan: () -> Unit, sembunyikan:
             val kanan = posisi.x + sisi / 2 > b.width() / 2
             setelan.edit { putBoolean("kanan", kanan); putFloat("tinggi", posisi.y / b.height().toFloat()) }
             val dari = posisi.x; val ke = if (kanan) b.width() - sisi else 0
-            val y = posisi.y.coerceIn(0, b.height() - sisi)
+            val y = wm.dalamBatas(posisi.y, sisi)
             ValueAnimator.ofInt(dari, ke).setDuration(180).apply {
                 interpolator = DecelerateInterpolator()
                 addUpdateListener { if (terpasang) { posisi.x = it.animatedValue as Int; posisi.y = y; wm.updateViewLayout(this@Tombol, posisi) } }
             }.start()
         }
     }
+}
+
+/** Tinggi daerah di atas dan di bawah layar yang sentuhannya dipakai Android. */
+fun WindowManager.tepiSistem(): Pair<Int, Int> =
+    currentWindowMetrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.mandatorySystemGestures()).let { it.top to it.bottom }
+
+/** Di tepi atas dan bawah, menahan gelembung ikut menjalankan gestur Android, dan dialog izin captionnya langsung tertutup. */
+private fun WindowManager.dalamBatas(y: Int, sisi: Int): Int {
+    val (atas, bawah) = tepiSistem()
+    return y.coerceIn(atas, currentWindowMetrics.bounds.height() - bawah - sisi)
+}
+
+/** Jarak gelembung dari atas layar. */
+fun WindowManager.atasGelembung(setelan: SharedPreferences, sisi: Int): Int =
+    dalamBatas((setelan.getFloat("tinggi", 0.66f) * currentWindowMetrics.bounds.height()).toInt(), sisi)
+
+/**
+ * Letak caption dihitung dari bawah layar. Bila di [y] ia akan bertumpuk dengan gelembung, yang puncaknya [atasGelembung]
+ * dari atas layar, caption naik ke atas gelembung itu.
+ */
+fun hindariGelembung(y: Int, layar: Int, atasGelembung: Int, sisi: Int): Int {
+    val puncak = layar - atasGelembung
+    return if (y < puncak && y + sisi * 5 / 3 > puncak - sisi) puncak else y // tiga baris caption setinggi 5/3 gelembung
 }
