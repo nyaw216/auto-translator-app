@@ -178,22 +178,23 @@ class UjiActivity : ComponentActivity() {
 
     /** Mengadu tiap model Gemma, dengan dan tanpa tebakan, pada kalimat podcast yang sama (podcast/kalimat.txt). */
     /** Waktu dan tenaga CPU pembaca suara untuk beberapa jumlah utas, pada potongan 3, 6, dan 9 detik. */
+    /** Mengadu banyaknya utas pengenal suara, dengan ucapan yang dibaca ulang setiap bertambah panjang seperti di pemakaian. */
     private fun ujiUtas() {
         val suara = contohSuara().first().second
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
-        // Berselang-seling, karena HP makin panas makin lambat.
-        val susunan = listOf(4 to 4, 3 to 1, 4 to 2, 3 to 2)
+        val susunan = listOf(1, 2, 3)
         val waktu = susunan.associateWith { mutableListOf<Long>() }; val tenaga = susunan.associateWith { mutableListOf<Long>() }
-        repeat(4) { putaran ->
-            for (s in susunan) PembacaSuara(File(folderModel(), "cohere"), s.first, s.second).use { p ->
+        repeat(3) { putaran ->
+            for (s in susunan) PembacaSuara(File(folderModel(), "cohere"), s).use { p -> // berselang-seling, karena HP makin panas makin lambat
                 p.baca(suara.copyOf(3 * HZ))
                 val cpu = Process.getElapsedCpuTime(); val t = SystemClock.elapsedRealtime()
-                for (d in listOf(3, 6, 9)) p.baca(suara.copyOfRange((putaran * 12 + d) * HZ, (putaran * 12 + 2 * d) * HZ))
+                var lalu = emptyList<Int>()
+                for (d in listOf(2, 4, 6, 8)) lalu = p.baca(suara.copyOfRange(putaran * 12 * HZ, (putaran * 12 + d) * HZ), lalu).token
                 waktu[s]!! += SystemClock.elapsedRealtime() - t; tenaga[s]!! += Process.getElapsedCpuTime() - cpu
             }
             Thread.sleep(3_000)
         }
-        for (s in susunan) catat("utas: sandi ${s.first} urai ${s.second}: ${waktu[s]} ms, cpu ${tenaga[s]}")
+        for (s in susunan) catat("utas: $s ${waktu[s]} ms, cpu ${tenaga[s]}")
     }
 
     private fun ujiGemma() = runBlocking {

@@ -6,15 +6,15 @@ import io.github.nyaw216.autotranslate.HZ
 const val JENDELA = 512
 
 /** Tulisan satu potong suara. [sampai] ke-i adalah tulisannya sampai token ke-i, [waktu] ke-i saat token itu diucapkan, dalam detik. */
-class Dengaran(val sampai: List<String>, val waktu: FloatArray) {
+class Dengaran(val sampai: List<String>, val waktu: FloatArray, val token: List<Int> = emptyList()) {
     val teks get() = sampai.lastOrNull().orEmpty()
 
     /** Benar bila sesudah token ke-[i] boleh dipotong. Kata berhuruf Latin sering terdiri atas beberapa token. */
     fun utuh(i: Int) = i == sampai.lastIndex || sampai[i].lastOrNull()?.let { it in '\u3000'..'\u9fff' || it in '\uff00'..'\uffef' } == true || sampai[i + 1].getOrNull(sampai[i].length) == ' '
 }
 
-/** Satu kalimat siap diterjemahkan. [lewat] adalah lamanya sejak kalimat itu selesai diucapkan, dalam detik. */
-class Kalimat(val teks: String, val detik: Float, val lewat: Float)
+/** Satu kalimat siap diterjemahkan. [lewat] adalah lamanya sejak kalimat itu selesai diucapkan, dalam detik. [banyak] adalah jumlah tokennya. */
+class Kalimat(val teks: String, val detik: Float, val lewat: Float, val banyak: Int)
 
 /** Suara yang tersimpan pada satu saat. [sudah] terisi bila tidak ada ucapan baru sejak terakhir dibaca. */
 class Potret(val suara: FloatArray, internal val n: Int, internal val akhir: Int, internal val dibuang: Int, val sudah: Dengaran?)
@@ -92,7 +92,7 @@ class Pemenggal {
         val selesai = minOf(detik(potong), d.waktu[i] + 0.2f)
         val teks = if (d.waktu[0] < 0.5f) tanpaUlangan(ekor, d.sampai[i].trim()) else d.sampai[i].trim()
         ekor = if (i < d.sampai.lastIndex) teks else ""
-        return Kalimat(teks, selesai - d.waktu[0], detik(n) - selesai).also {
+        return Kalimat(teks, selesai - d.waktu[0], detik(n) - selesai, i + 1).also {
             buang(potong)
             if (n > bingkai(1.5f)) dibaca = 0
         }

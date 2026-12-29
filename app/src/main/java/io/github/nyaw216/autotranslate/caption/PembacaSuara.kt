@@ -16,19 +16,23 @@ import kotlin.math.sqrt
 
 /**
  * Cohere Transcribe 2.0 nano: 14 bahasa yang dikenalinya sendiri, bertanda baca, dan gumamannya sudah dibuang.
- * @param folder berisi encoder.int8.onnx, decoder.int8.onnx (dari scripts/dekoder_cohere.py), dan tokens.txt
+ * Bobotnya 4-bit: di Dimensity 9500 satu utas sudah secepat tiga utas versi 8-bit, dengan sepertiga tenaga CPU-nya.
+ * @param folder berisi encoder.int4.onnx dan decoder.int4.onnx (dari scripts/ringkas_cohere.py), serta tokens.txt
  */
-class PembacaSuara(private val folder: File, utasSandi: Int = 3, utasUrai: Int = 1) : AutoCloseable {
+class PembacaSuara(private val folder: File, utas: Int = 1) : AutoCloseable {
     private val env = onnx
-    // Di Dimensity 9500, 3 dan 1 utas menghemat 43% tenaga CPU dibanding 4 dan 4, dengan tambahan 0,13 detik per bacaan.
     private fun muat(nama: String, utas: Int): OrtSession =
         OrtSession.SessionOptions().use { it.setIntraOpNumThreads(utas); env.createSession(File(folder, nama).path, it) }
-    private val pengode = muat("encoder.int8.onnx", utasSandi)
-    private val pengurai = muat("decoder.int8.onnx", utasUrai)
+    private val pengode = muat("encoder.int4.onnx", utas)
+    private val pengurai = muat("decoder.int4.onnx", 1)
     private val kosakata = File(folder, "tokens.txt").readLines().map { it.substringBeforeLast(' ') }
     private val perintah = listOf("\u2581", "<|startofcontext|>", "<|startoftranscript|>", "<|pnc|>", "<|clean|>", "<|unklang|>").map { kosakata.indexOf(it).toLong() }.toLongArray()
 
-    fun baca(suara: FloatArray): Dengaran {
+    /**
+     * [tebakan] adalah token bacaan sebelumnya untuk suara yang berawal sama. Token yang memang sama cukup diperiksa sekaligus,
+     * tidak ditulis satu per satu. Hasilnya persis sama dengan tanpa tebakan, dengan separuh langkah.
+     */
+    fun baca(suara: FloatArray, tebakan: List<Int> = emptyList()): Dengaran {
         val ciri = logMel(suara)
         val token = mutableListOf<Int>(); val puncak = mutableListOf<Float>()
         // Paling cepat pun orang bicara di bawah 12 token per detik. Batas ini juga menghentikan model yang berputar-putar.
@@ -38,9 +42,10 @@ class PembacaSuara(private val folder: File, utasSandi: Int = 3, utasUrai: Int =
                 var lalu: OrtSession.Result? = null
                 val k = tensor(FloatArray(LAPIS * 4 * panjang * 128), LAPIS.toLong(), 1, 4, panjang.toLong(), 128)
                 try {
-                    var masuk = perintah
+                    var masuk = perintah + tebakan.take(maxOf(0, panjang - perintah.size - 1)).map { it.toLong() }
+                    var terkaan = masuk.size - perintah.size // banyaknya tebakan di ujung [masuk]
                     var letak = 0
-                    while (letak + masuk.size < panjang) {
+                    menulis@ while (letak + masuk.size < panjang) {
                         val baru = OnnxTensor.createTensor(env, LongBuffer.wrap(masuk), longArrayOf(1, masuk.size.toLong())).use { t ->
                             OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(letak.toLong())), longArrayOf()).use { o ->
                                 pengurai.run(
@@ -54,22 +59,28 @@ class PembacaSuara(private val folder: File, utasSandi: Int = 3, utasUrai: Int =
                             }
                         }
                         lalu?.close(); lalu = baru
-                        letak += masuk.size
-                        val terpilih = baru.ambil("logits").floatBuffer.let { it.terbesar(it.limit() - kosakata.size, kosakata.size) }
-                        if (terpilih == SELESAI) break
+                        val nilai = baru.ambil("logits").floatBuffer
                         // Kepala perhatian pertama menunjuk bagian suara yang sedang ditulis.
                         val p = baru.ambil("perhatian")
-                        val lebar = p.info.shape[3].toInt()
-                        puncak += p.floatBuffer.terbesar((masuk.size - 1) * lebar, lebar) * suara.size / 16_000f / lebar
-                        token += terpilih
-                        masuk = longArrayOf(terpilih.toLong())
+                        val lebar = p.info.shape[3].toInt(); val tunjuk = p.floatBuffer
+                        var baris = masuk.size - 1 - terkaan
+                        while (true) {
+                            val terpilih = nilai.terbesar(baris * kosakata.size, kosakata.size)
+                            if (terpilih == SELESAI) break@menulis
+                            puncak += tunjuk.terbesar(baris * lebar, lebar) * suara.size / 16_000f / lebar
+                            token += terpilih
+                            if (masuk.getOrNull(++baris) != terpilih.toLong()) break
+                        }
+                        letak += baris // ingatan model sesudah titik ini berisi tebakan yang salah, dan akan ditimpa
+                        masuk = longArrayOf(token.last().toLong())
+                        terkaan = 0
                     }
                 } finally {
                     lalu?.close(); k.close()
                 }
             }
         }
-        return Dengaran(tulisan(token), puncak.toFloatArray())
+        return Dengaran(tulisan(token), puncak.toFloatArray(), token)
     }
 
     /** Tulisan sampai tiap token. Aksara yang jarang dipakai dipecah menjadi beberapa token byte, misalnya <0xE4>. */

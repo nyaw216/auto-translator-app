@@ -24,7 +24,7 @@ bash scripts/pustaka.sh          # mengunduh sherpa-onnx dan memeriksa checksum-
 ./gradlew :app:assembleDebug
 ```
 
-Model AI (sekitar 4,6 GB) belum diunduh otomatis. Daftar, sumber, dan checksum-nya ada di [hasil uji](docs/UJI_TAHAP_0.md#model).
+Model AI (sekitar 4 GB) belum diunduh otomatis. Daftar, sumber, dan checksum-nya ada di [hasil uji](docs/UJI_TAHAP_0.md#model).
 
 ## Pihak ketiga
 

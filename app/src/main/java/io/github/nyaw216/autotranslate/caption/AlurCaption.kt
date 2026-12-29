@@ -64,14 +64,17 @@ class AlurCaption(private val ctx: Context, private val tampil: (asli: String, j
             Gemma.mulaiCaption(ctx)
             siap = true
             withContext(Dispatchers.Main) { saatSiap() }
+            var tebakan = emptyList<Int>() // tulisan yang kemungkinan besar terulang di bacaan berikutnya
             for (isyarat in perlu) {
                 val potret = pemenggal.potret() ?: continue
                 val mulai = SystemClock.elapsedRealtime()
-                val dengaran = potret.sudah ?: pembaca.baca(potret.suara)
+                val dengaran = potret.sudah ?: pembaca.baca(potret.suara, tebakan)
                 val kini = SystemClock.elapsedRealtime()
                 // Membaca paling banyak sepertiga waktu, supaya HP tidak panas dan videonya tetap lancar.
                 if (potret.sudah == null) pemenggal.jarak = ((kini - mulai) * 3 / 1000f).coerceIn(1.2f, 4f)
-                val k = pemenggal.putuskan(potret, dengaran) ?: continue
+                val k = pemenggal.putuskan(potret, dengaran)
+                tebakan = dengaran.token.drop(k?.banyak ?: 0)
+                if (k == null) continue
                 if (layakTampil(k.teks)) terbaca.send(Terbaca(k, kini - (k.lewat * 1000).toLong(), kini - mulai))
             }
         }

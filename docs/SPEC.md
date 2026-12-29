@@ -57,7 +57,7 @@ MODE CAPTION  AudioPlaybackCapture → 16 kHz mono → simpan suara sejak kalima
 | --- | --- | --- | --- |
 | Aplikasi | Kotlin native + Compose | Semua inti fitur adalah API sistem Android | Flutter/React Native: intinya tetap harus ditulis native |
 | Tangkap layar | Jadi asisten digital bawaan (`VoiceInteractionSession.onHandleScreenshot`) | Tanpa dialog per sesi, Back ditangani sistem | AccessibilityService: diblokir Android 17 saat Advanced Protection aktif, izinnya jauh lebih luas |
-| Suara | Cohere Transcribe 2.0 nano int8 (955 MB) lewat onnxruntime | 14 bahasa dalam satu model, paling sedikit salah di podcast, bertanda baca (docs/UJI_CAPTION.md) | Parakeet: kehilangan kata saat ada musik atau orang bersahutan. Qwen3-ASR dan SenseVoice: gagal di data yang sama |
+| Suara | Cohere Transcribe 2.0 nano 4-bit (348 MB) lewat onnxruntime | 14 bahasa dalam satu model, paling sedikit salah di podcast, bertanda baca (docs/UJI_CAPTION.md) | Parakeet: kehilangan kata saat ada musik atau orang bersahutan. Qwen3-ASR dan SenseVoice: gagal di data yang sama |
 | Terjemahan cepat, Mode Teks | ML Kit (59 bahasa, ± 30 MB per bahasa) | Paling cepat, offline | |
 | Terjemahan utama | Gemma 4 E4B lewat LiteRT-LM (3,5 GB) untuk RAM di atas 11 GB, selain itu E2B (2,5 GB) | Bisa diberi konteks kalimat sebelumnya; E4B jauh lebih wajar bahasanya | Hy-MT3 1.8B: kaku dan mencampur konteks. Gemini Nano: dibatasi di latar belakang dan berkuota |
 | OCR | ML Kit (Latin, Jepang, Korea, Mandarin); baris berhuruf Kiril dibaca ulang dengan PP-OCRv5 eslav (8 MB, ikut di APK) | Ringan, posisi teks tersedia | Arab dan Thai belum |
@@ -75,7 +75,7 @@ MODE CAPTION  AudioPlaybackCapture → 16 kHz mono → simpan suara sejak kalima
 - Aplikasi Setelan menyembunyikan semua jendela melayang, termasuk gelembung.
 
 - Android mematikan izin "Gunakan screenshot" setiap kali asisten diganti. Panduan awal harus mengantar user menyalakannya, dan aplikasi memeriksanya setiap dibuka.
-- Ketiga model sekaligus memakai sekitar 6,9 GB memori. Model dimuat saat modenya dipakai dan dilepas setelah menganggur.
+- Mode Caption memakai sekitar 6,2 GB memori, hampir semuanya Gemma. Model dimuat saat modenya dipakai dan dilepas setelah menganggur.
 
 ## 7. Data dan keamanan
 
@@ -84,11 +84,12 @@ MODE CAPTION  AudioPlaybackCapture → 16 kHz mono → simpan suara sejak kalima
 - Internet hanya untuk mengunduh model, diperiksa dengan SHA-256.
 - Yang disimpan hanya setelan. Bila hilang, cukup diatur ulang.
 - Bila mesin cloud dipilih nanti: mati secara bawaan, kunci API di Keystore, dan UI menyebut bahwa teks dikirim keluar.
-- Periksa sebelum rilis: metrik yang dikirim ML Kit, dan isi lisensi model OpenMDW-1.1.
+- ONNX Runtime 1.32 membawa pengirim telemetri. Bagian itu dicabut dari manifest dan dimatikan saat mesinnya dibuat.
+- Periksa sebelum rilis: metrik yang dikirim ML Kit (bukan isi teksnya), dan isi lisensi model OpenMDW-1.1.
 
 ## 8. Risiko terbesar dan cara mengujinya paling awal
 
-1. **Tiga model sekaligus membuat HP panas atau tertinggal.** Belum ada angka untuk MT6993. Uji: kecepatan dan suhu selama 15 menit. Cadangan: matikan lintasan final suara, atau pakai Gemma hanya untuk Mode Teks.
+1. **Tiga model sekaligus membuat HP panas atau tertinggal.** Terjadi: sesudah beberapa menit HP mengurangi kecepatannya (panas tingkat 2) dan caption melambat 1–2 detik, tetapi tidak pernah berhenti. Peredamnya: pengenal suara 4-bit satu utas (tenaga CPU sepertiganya), membaca paling banyak sepertiga waktu.
 2. **Gemma 4 E2B belum terbukti lebih baik untuk Indonesia.** Uji: 30 kalimat, dibandingkan buta dengan ML Kit dan Hy-MT2. Cadangan: mesin cloud.
 3. **ColorOS membatasi asisten pihak ketiga.** Uji: panggil dari gestur dan pastikan screenshot diterima. Hasil: gelembung cukup, MediaProjection tidak diperlukan. Menahan tombol daya di ColorOS membuka menu matikan, bukan asisten.
 4. **YouTube atau Chrome memberi audio senyap.** Uji: rekam 10 detik dari masing-masing dan ukur sinyalnya.

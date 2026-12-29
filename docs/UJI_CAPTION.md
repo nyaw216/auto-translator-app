@@ -16,7 +16,22 @@ Data: 7 potongan podcast dan siaran Jepang (150 detik per potongan: obrolan sant
 
 Per potongan, Cohere salah 7–9% untuk satu orang yang bicara jelas, dan 26–40% untuk obrolan ramai yang saling memotong. Penghilang bising GTCRN tidak menolong.
 
-Aslinya dekoder Cohere menyalin ingatan 1.024 langkah untuk setiap token. `scripts/dekoder_cohere.py` membuatnya bebas ukuran: bebannya turun dari 0,175 menjadi 0,076 detik per detik suara di laptop.
+### Dibuat ringan untuk HP
+
+Model yang beredar tertulis int8, tetapi 510 MB bobot penyandi dan 75 MB bobot dekodernya masih 32-bit, dan dekodernya menyalin ingatan 1.024 langkah untuk setiap token. Tiga perbaikan, diukur di OPPO Find X9 (Dimensity 9500) dengan ucapan yang dibaca ulang setiap bertambah 2 detik:
+
+1. `scripts/dekoder_cohere.py`: panjang ingatannya dibuat bebas.
+2. `scripts/ringkas_cohere.py`: semua bobot menjadi 4-bit blok 32, ditimbang dengan suara sungguhan.
+3. Bacaan sebelumnya dipakai sebagai tebakan. Token yang sama diperiksa sekaligus, jadi langkah dekodernya turun 48–53%. Hasilnya sama persis pada 50 dari 50 percobaan.
+
+| | Ukuran | Waktu 4 bacaan, HP dingin | Tenaga CPU | Salah, 7 potongan |
+| --- | --- | --- | --- | --- |
+| int8 bawaan, 3 utas | 955 MB | 1,5 detik | 3,3 detik | 12,2% |
+| **4-bit, 1 utas** | **348 MB** | **1,2 detik** | **1,2 detik** | 12,5% |
+
+Saat HP sudah panas keduanya sama cepat (2,3–2,8 detik), tetapi yang 4-bit tetap memakai separuh tenaganya. Menambah utas tidak menolong: 2 dan 3 utas sama cepat dengan 1 utas, dengan tenaga 1,4 dan 2,2 kali lipat.
+
+Bahasa lain dengan model 4-bit: Spanyol salah 5%, Italia 13% (buku audio lama). Korea belum diuji.
 
 ## Memenggal kalimat
 
@@ -29,6 +44,8 @@ Sekarang suara sejak kalimat terakhir disimpan dan dibaca ulang tiap ada jeda at
 | tetap 2,5 detik, tunggu 1 detik | 2,1–2,6 detik | 10% dan 32% |
 | menyesuaikan, tunggu 1 detik | 1,9–2,2 detik | 11% dan 34% |
 | **menyesuaikan, tunggu 0,6 detik** | **1,2–1,7 detik** | 11% dan 33% |
+
+Sesudah itu dicoba membaca di "lekuk", yaitu tarikan napas ≥ 0,16 detik yang lebih pendek dari jeda sungguhan, begitu 0,8 detik sambungannya terdengar. Keterlambatan median turun dari 1,7 ke 1,4 detik (Inggris) dan dari 2,1 ke 1,7 detik (Jepang), salahnya tidak bertambah. Jeda untuk melepas kalimat dinaikkan ke 0,5 detik: kalimat Inggris yang terpotong di tengah turun dari 12 menjadi 5–6.
 
 Keterlambatan dihitung dari akhir kalimat sampai kalimatnya dilepas ke penerjemah, dengan perkiraan kecepatan HP. Bahasa Inggris 0,6 detik di ketiganya.
 
@@ -57,11 +74,17 @@ Selisih antarversi P5 terlalu kecil untuk disebut pemenang mutlak. Yang dipilih 
 
 ## Berkas model
 
-Folder `files/models/cohere`, dari `sherpa-onnx-cohere-transcribe-2.0-nano-int8` di https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models (model asal: https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano, Apache-2.0). `decoder.int8.onnx` harus dilewatkan `scripts/dekoder_cohere.py` dulu.
+Folder `files/models/cohere`, dari `sherpa-onnx-cohere-transcribe-2.0-nano-int8` di https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models (model asal: https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano, Apache-2.0).
+
+```bash
+python scripts/dekoder_cohere.py decoder.int8.onnx dekoder.onnx
+python scripts/ringkas_cohere.py dekoder.onnx decoder.int4.onnx scripts/timbangan_cohere.npz
+python scripts/ringkas_cohere.py encoder.int8.onnx encoder.int4.onnx scripts/timbangan_cohere.npz
+```
 
 | Berkas | Ukuran | SHA-256 |
 | --- | --- | --- |
-| cohere/encoder.int8.onnx | 754,6 MB | `7625f9d004119645e2060e4838ac89eeece62b7908d69b210a4d33af56723104` |
-| cohere/decoder.int8.onnx (sesudah skrip) | 199,8 MB | `723c28392fef0dfc2dcc47f21ef0fdccc85099cd6cb36c69f7f697676bd1f469` |
+| cohere/encoder.int4.onnx | 233,4 MB | `367f42e1a8fc92534c991d6cca6be9b4b37d8f67501dae5c918dec4dac837cff` |
+| cohere/decoder.int4.onnx | 114,6 MB | `008971edae20e5a6cedba102ac557959187809dd4f3406698948427574bd07d8` |
 | cohere/tokens.txt | 0,2 MB | `21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899` |
 | gemma-besar.litertlm (gemma-4-E4B-it) | 3.486 MB | `5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d` |
