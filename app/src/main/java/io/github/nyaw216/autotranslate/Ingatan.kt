@@ -23,6 +23,8 @@ class Ingatan(private val maks: Int = 2_000) {
 
     @Synchronized fun simpan(asal: String, jadi: String) { isi[kunci(asal)] = Isi(jadi, layar) }
 
+    @Synchronized fun lupakan(asal: String) { isi.remove(kunci(asal)) }
+
     @Synchronized fun kosongkan() = isi.clear()
 
     /** Null untuk teks yang belum pernah diterjemahkan. */

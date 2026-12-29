@@ -193,9 +193,14 @@ fun WindowManager.atasGelembung(setelan: SharedPreferences, sisi: Int): Int =
 
 /**
  * Letak caption dihitung dari bawah layar. Bila di [y] ia akan bertumpuk dengan gelembung, yang puncaknya [atasGelembung]
- * dari atas layar, caption naik ke atas gelembung itu.
+ * dari atas layar, caption naik ke atas gelembung itu, atau turun ke bawahnya bila di atas sudah tidak muat.
  */
 fun hindariGelembung(y: Int, layar: Int, atasGelembung: Int, sisi: Int): Int {
     val puncak = layar - atasGelembung
-    return if (y < puncak && y + sisi * 5 / 3 > puncak - sisi) puncak else y // tiga baris caption setinggi 5/3 gelembung
+    val caption = sisi * 5 / 3 // tiga baris
+    return when {
+        y >= puncak || y + caption <= puncak - sisi -> y
+        puncak + caption <= layar -> puncak
+        else -> puncak - sisi - caption
+    }
 }

@@ -213,6 +213,7 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
         val belumAda = mutableSetOf<String>()
         val final = mutableSetOf<Int>()
         val terisi = mutableSetOf<Int>()
+        val cepat = mutableMapOf<Int, String>()
         var adaTeks = false
         val antre = mutableListOf<Pair<Int, Potong>>() // menunggu Gemma
         val dikenal = mutableListOf<Pair<String, String>>()
@@ -229,11 +230,20 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
             },
         )
         fun isi(i: Int, teks: String, akurat: Boolean) {
+            if (!akurat) cepat[i] = teks
             if (!akurat && i in final) return
             if (terisi.isEmpty()) catat("terjemahan pertama")
             if (akurat) final += i
             terisi += i
             layar.isi(i, teks)
+            kabari()
+        }
+
+        /** Jawaban Gemma yang meragukan ditarik: kembali ke terjemahan cepat, atau ke teks aslinya. */
+        fun tarik(i: Int) {
+            final -= i
+            if (i !in cepat) terisi -= i
+            layar.isi(i, cepat[i])
             kabari()
         }
 
@@ -246,8 +256,9 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
                 halus = launch {
                     sebelum?.join()
                     haluskan(lot.map { it.second }, tujuan, dikenal.toList()) { i, t ->
-                        ingatan.simpan(lot[i].second.blok.teks, t)
-                        launch { isi(lot[i].first, t, akurat = true) } // ikut batal bila terjemahannya diulang
+                        val (ke, potong) = lot[i]
+                        if (t == null) ingatan.lupakan(potong.blok.teks) else ingatan.simpan(potong.blok.teks, t)
+                        launch { if (t == null) tarik(ke) else isi(ke, t, akurat = true) } // ikut batal bila terjemahannya diulang
                     }
                 }
             }
@@ -280,7 +291,8 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
         layar.tepikanBilah()
         catat("selesai, ${final.size} dari $jumlah oleh Gemma")
         when {
-            belumAda.isNotEmpty() && terisi.size * 2 < jumlah -> tawarkanPaket(belumAda, asli)
+            // Dengan Gemma, satu-dua baris yang luput tidak perlu ditawari unduhan. Tanpa Gemma, baris itu memang hanya bisa lewat paketnya.
+            belumAda.isNotEmpty() && terisi.size < jumlah && (final.size < terisi.size || terisi.size * 2 < jumlah) -> tawarkanPaket(belumAda, asli)
             terisi.isNotEmpty() -> Unit
             jumlah > 0 -> error("tidak ada satu pun yang diterjemahkan")
             adaTeks -> layar.pesan("Tidak ada bahasa asing", "Teks di layar ini sudah berbahasa ${tujuan.nama}.", "Terjemahkan ke ${tujuan.lain.nama}", ::gantiTujuan)
@@ -297,7 +309,7 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
     }
 
     /** Gemma gagal bukan akhir segalanya: terjemahan cepatnya sudah tampil. */
-    private suspend fun haluskan(potong: List<Potong>, tujuan: Tujuan, dikenal: List<Pair<String, String>>, hasil: (Int, String) -> Unit) = try {
+    private suspend fun haluskan(potong: List<Potong>, tujuan: Tujuan, dikenal: List<Pair<String, String>>, hasil: (Int, String?) -> Unit) = try {
         Gemma.terjemahkan(context, potong.map { it.blok.teks }, tujuan, dikenal, hasil)
     } catch (e: CancellationException) {
         throw e

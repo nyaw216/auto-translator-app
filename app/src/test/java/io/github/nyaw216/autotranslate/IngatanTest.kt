@@ -10,6 +10,9 @@ class IngatanTest {
 
     @Test fun `halaman yang sama artinya persis sama`() = assertEquals(arti, terisi().cari(halaman))
 
+    @Test fun `arti yang ditarik tidak muncul lagi`() =
+        assertEquals(listOf(arti[0], null), terisi().apply { lupakan(halaman[1]) }.cari(halaman.take(2)))
+
     @Test fun `spasi, tanda baca, dan lebar huruf tidak membuatnya lupa`() =
         assertEquals(arti.take(2), terisi().cari(listOf("お前は誰だ!", "俺はこの 学校の生徒だ。")))
 

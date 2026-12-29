@@ -106,13 +106,17 @@ class TeksActivity : ComponentActivity() {
                 val hasil = baris.map { it.toMutableList() }
                 val kerjakan = isi.zip(kode).filter { it.second != null }
                 val terisi = mutableSetOf<Int>()
-                fun isi(i: Int, t: String) {
+                val cepat = mutableMapOf<Int, String>()
+                /** Null: jawaban Gemma ditarik, kembali ke terjemahan cepat atau teks aslinya. */
+                fun isi(i: Int, t: String?) {
                     val (b, k) = kerjakan[i].first
-                    hasil[b][k] = t; terisi += i
+                    val pakai = t ?: cepat[i]
+                    hasil[b][k] = pakai ?: baris[b][k]
+                    if (pakai != null) terisi += i else terisi -= i
                     jadi = hasil.joinToString("\n") { it.joinToString(" ") }
                 }
                 if (kerjakan.isEmpty()) jadi = asli
-                val belum = terjemahCepat(kerjakan.map { teks(it.first) to it.second!! }, ke, ::isi)
+                val belum = terjemahCepat(kerjakan.map { teks(it.first) to it.second!! }, ke) { i, t -> cepat[i] = t; isi(i, t) }
                 if (Gemma.ada(this@TeksActivity)) {
                     if (jadi.isNotEmpty()) status = "Merapikan…"
                     Gemma.terjemahkan(this@TeksActivity, kerjakan.map { teks(it.first) }, ke) { i, t -> runOnUiThread { isi(i, t) } }

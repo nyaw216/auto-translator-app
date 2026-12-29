@@ -2,6 +2,7 @@ package io.github.nyaw216.autotranslate.caption
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -110,8 +111,10 @@ class JendelaCaption(private val ctx: Context, berhenti: () -> Unit) {
 
     init { terapkan(); kini.viewTreeObserver.addOnPreDrawListener(::gulirkan) }
 
-    fun pasang() { letakkan(); wm.addView(isi, posisi); terpasang = true }
-    fun lepas() { isi.removeCallbacks(ketik); isi.removeCallbacks(hilang); if (terpasang) wm.removeView(isi); terpasang = false }
+    private val gelembungPindah = SharedPreferences.OnSharedPreferenceChangeListener { _, kunci -> if (kunci == GELEMBUNG || kunci == "tinggi") letakkan() }
+
+    fun pasang() { letakkan(); wm.addView(isi, posisi); terpasang = true; setelan.registerOnSharedPreferenceChangeListener(gelembungPindah) }
+    fun lepas() { setelan.unregisterOnSharedPreferenceChangeListener(gelembungPindah); isi.removeCallbacks(ketik); isi.removeCallbacks(hilang); if (terpasang) wm.removeView(isi); terpasang = false }
 
     /** Dipanggil juga saat layar diputar. */
     fun letakkan() {

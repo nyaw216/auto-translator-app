@@ -22,14 +22,23 @@ fun bacaNomor(keluaran: String, jumlah: Int, selesai: Boolean): Map<Int, String>
  * tanpa tanda itu, hanya yang terlewat.
  */
 fun diragukan(asal: List<String>, jawaban: Map<Int, String>): List<Int> {
+    if (asal.size == 1) return listOf(0).filter { it !in jawaban }
     val angka = asal.map(::angka)
     val geser = asal.indices.firstOrNull { i ->
         val j = jawaban[i] ?: return@firstOrNull false
         val a = angka(j)
-        val milikTetangga = a.isNotEmpty() && a.none { it in angka[i] } && listOf(i - 1, i + 1).any { angka.getOrNull(it)?.containsAll(a) == true }
+        // Satu angka kecil bisa kebetulan sama, dan angka kanji memang ditulis ulang sebagai angka biasa.
+        val milikTetangga = (a.size > 1 || a.any { it.length > 1 }) && !ANGKA_KANJI.containsMatchIn(asal[i]) && a.none { it in angka[i] } && listOf(i - 1, i + 1).any { angka.getOrNull(it)?.containsAll(a) == true }
         milikTetangga || j.length > 40 && j.length > asal[i].length * (if (adaSisaAksara(asal[i])) 12 else 5)
     }
     return asal.indices.filter { it !in jawaban || geser != null && it >= geser }
+}
+
+/** Pada suhu nol, permintaan yang sama dijawab sama. Jadi bila semuanya diragukan, dibelah dua; satu baris saja dibiarkan. */
+fun permintaanUlang(bagian: List<Int>, ragu: List<Int>): List<List<Int>> = when {
+    ragu.size < bagian.size -> listOf(ragu).filter { it.isNotEmpty() }
+    bagian.size == 1 -> emptyList()
+    else -> ragu.chunked((ragu.size + 1) / 2)
 }
 
 private fun angka(t: String) = ANGKA.findAll(t).map { it.value }.toSet()
@@ -47,5 +56,6 @@ fun bagiHalaman(teks: List<String>, maksHuruf: Int): List<List<Int>> {
 }
 
 private val ANGKA = Regex("\\d+")
+private val ANGKA_KANJI = Regex("[一二三四五六七八九十百千万]")
 private val SPASI = Regex("\\s+")
 private val BARIS = Regex("\\[(\\d+)]\\s*(?:\\[\\d+]\\s*)?(\\S.*)") // model kecil kadang menulis nomornya dua kali

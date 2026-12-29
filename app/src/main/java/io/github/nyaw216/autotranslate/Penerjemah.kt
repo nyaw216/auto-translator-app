@@ -93,17 +93,18 @@ object Gemma {
         if (ada(ctx)) lingkup.launch { runCatching { pakai(ctx) {} }.onFailure { Log.e(TAG, "gemma gagal dimuat", it) } }
     }
 
-    /** [dikenal] adalah teks di layar yang sama yang sudah ada artinya. [hasil] dipanggil per baris selagi model masih menulis. */
-    suspend fun terjemahkan(ctx: Context, teks: List<String>, tujuan: Tujuan, dikenal: List<Pair<String, String>> = emptyList(), hasil: (Int, String) -> Unit) {
+    /** [dikenal] adalah teks di layar yang sama yang sudah ada artinya. [hasil] dipanggil per baris selagi model masih menulis; null menarik kembali jawaban yang ternyata meragukan. */
+    suspend fun terjemahkan(ctx: Context, teks: List<String>, tujuan: Tujuan, dikenal: List<Pair<String, String>> = emptyList(), hasil: (Int, String?) -> Unit) {
         for (bagian in bagiHalaman(teks, maksHuruf = 700)) {
-            val ulang = sekali(ctx, teks, bagian, tujuan, dikenal, hasil)
+            val ragu = sekali(ctx, teks, bagian, tujuan, dikenal, hasil)
+            ragu.forEach { hasil(it, null) }
             // Sekali saja: yang masih luput memakai terjemahan cepat.
-            if (ulang.isNotEmpty()) sekali(ctx, teks, ulang, tujuan, dikenal, hasil)
+            for (ulang in permintaanUlang(bagian, ragu)) sekali(ctx, teks, ulang, tujuan, dikenal, hasil).forEach { hasil(it, null) }
         }
     }
 
     /** Mengembalikan indeks [teks] yang perlu diminta lagi. */
-    private suspend fun sekali(ctx: Context, teks: List<String>, bagian: List<Int>, tujuan: Tujuan, dikenal: List<Pair<String, String>>, hasil: (Int, String) -> Unit): List<Int> = pakai(ctx) { e ->
+    private suspend fun sekali(ctx: Context, teks: List<String>, bagian: List<Int>, tujuan: Tujuan, dikenal: List<Pair<String, String>>, hasil: (Int, String?) -> Unit): List<Int> = pakai(ctx) { e ->
         val isi = bagian.map { teks[it] }
         val jawaban = mutableMapOf<Int, String>()
         fun kirim(keluaran: CharSequence, selesai: Boolean) = bacaNomor(keluaran.toString(), isi.size, selesai).forEach { (i, t) ->

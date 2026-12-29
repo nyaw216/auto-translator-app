@@ -29,6 +29,13 @@ class HalamanTest {
     @Test fun `satu teks yang melebihi batas tetap dikirim sendirian`() =
         assertEquals(listOf(listOf(0), listOf(1), listOf(2)), bagiHalaman(listOf("a", "b".repeat(900), "c"), maksHuruf = 600))
 
+    @Test fun `permintaan ulang tidak pernah sama persis dengan yang pertama`() {
+        assertEquals("sebagian saja", listOf(listOf(3, 4)), permintaanUlang(listOf(1, 2, 3, 4), listOf(3, 4)))
+        assertEquals("semuanya, jadi dibelah", listOf(listOf(1, 2), listOf(3)), permintaanUlang(listOf(1, 2, 3), listOf(1, 2, 3)))
+        assertEquals("satu baris tidak bisa dibelah", emptyList<List<Int>>(), permintaanUlang(listOf(7), listOf(7)))
+        assertEquals(emptyList<List<Int>>(), permintaanUlang(listOf(1, 2), emptyList()))
+    }
+
     private val kafe = listOf("В старом центре города осталось много небольших кофеен.", "жители.", "Мы работаем с 8 утра до 5 вечера.", "Подробнее", "Что попробовать")
 
     @Test fun `jawaban yang bergeser dari nomornya diminta lagi mulai dari yang bergeser`() {
@@ -41,6 +48,9 @@ class HalamanTest {
     @Test fun `jawaban yang hanya terlewat diminta lagi sendiri, yang sudah benar tidak`() {
         assertEquals(listOf(3), diragukan(kafe, mapOf(0 to "Banyak kafe kecil.", 1 to "penduduk.", 2 to "Kami buka dari pukul 8 pagi sampai 5 sore.", 4 to "Yang patut dicoba")))
         val jam = listOf("午後8時半まで", "二つください", "一万円です")
+        assertEquals("angka kanji", emptyList<Int>(), diragukan(listOf("営業時間 11時", "十一名様"), mapOf(0 to "Buka jam 11", 1 to "Untuk 11 orang")))
+        assertEquals("satu angka saja bisa kebetulan", emptyList<Int>(), diragukan(listOf("2 tickets left", "for two people"), mapOf(0 to "Sisa 2 tiket", 1 to "untuk 2 orang")))
+        assertEquals("satu paragraf tidak mungkin bergeser", emptyList<Int>(), diragukan(listOf("了解"), mapOf(0 to "Baik, saya mengerti dan akan segera mengerjakannya hari ini.")))
         assertEquals(emptyList<Int>(), diragukan(jam, mapOf(0 to "Sampai pukul 20.30", 1 to "Minta 2, ya.", 2 to "Harganya 10.000 yen.")))
     }
 }

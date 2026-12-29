@@ -148,11 +148,12 @@ class LayarTerjemahan(ctx: Context, private val gantiTujuan: () -> Unit, private
         return awal
     }
 
-    fun isi(i: Int, teks: String) {
+    /** Null mengembalikan teks aslinya. */
+    fun isi(i: Int, teks: String?) {
         val t = tambalan.getOrNull(i) ?: return
         sapu(false)
         t.teks = teks
-        susun(t)
+        if (teks != null) susun(t)
         contentDescription = tambalan.mapNotNull { it.teks }.joinToString("\n")
         invalidate()
     }
