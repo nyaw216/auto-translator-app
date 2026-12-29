@@ -1,8 +1,8 @@
 package io.github.nyaw216.autotranslate.baca
 
 import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import io.github.nyaw216.autotranslate.onnx
 import java.io.File
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
@@ -19,7 +19,7 @@ import kotlin.math.sin
  * @param folder berisi detector-v4-s_int8.onnx, encoder_model.onnx, decoder_model_merged.onnx, vocab.txt
  */
 class BacaManga(private val folder: File) : AutoCloseable {
-    private val env = OrtEnvironment.getEnvironment()
+    private val env = onnx
     private fun muat(nama: String, thread: Int): OrtSession =
         OrtSession.SessionOptions().use { it.setIntraOpNumThreads(thread); env.createSession(File(folder, nama).path, it) }
     private val detektor = muat("detector-v4-s_int8.onnx", 4)

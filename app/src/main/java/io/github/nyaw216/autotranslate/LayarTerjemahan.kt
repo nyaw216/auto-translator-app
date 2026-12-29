@@ -57,7 +57,12 @@ class LayarTerjemahan(ctx: Context, private val gantiTujuan: () -> Unit, private
     private val cat = Paint(Paint.ANTI_ALIAS_FLAG)
     private val sinar = Paint()
     private var sapuan: ValueAnimator? = null
+    // Semua keadaan ditulis di atas `init`, yang sudah memanggil kosongkan().
     private val lafal = Lafal(ctx)
+    private var tujuan = Tujuan.INDONESIA
+    private var rinci = false // kartunya berisi satu terjemahan, bukan pesan
+    private var mulaiX = 0f
+    private var mulaiY = 0f
 
     private val status = tulisan(14f, 0xFFFFFFFF.toInt()).apply { setPadding(px(20), 0, px(4), 0) }
     private val tombolAsli = tulisan(14f, ctx.getColor(R.color.kuning), tebal = true).apply {
@@ -113,11 +118,6 @@ class LayarTerjemahan(ctx: Context, private val gantiTujuan: () -> Unit, private
         }
         kosongkan()
     }
-
-    private var tujuan = Tujuan.INDONESIA
-    private var rinci = false // kartunya berisi satu terjemahan, bukan pesan
-    private var mulaiX = 0f
-    private var mulaiY = 0f
 
     fun kosongkan() {
         gambar = null

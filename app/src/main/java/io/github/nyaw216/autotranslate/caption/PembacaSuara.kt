@@ -1,8 +1,8 @@
 package io.github.nyaw216.autotranslate.caption
 
 import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import io.github.nyaw216.autotranslate.onnx
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.FloatBuffer
@@ -19,7 +19,7 @@ import kotlin.math.sqrt
  * @param folder berisi encoder.int8.onnx, decoder.int8.onnx (dari scripts/dekoder_cohere.py), dan tokens.txt
  */
 class PembacaSuara(private val folder: File, utasSandi: Int = 3, utasUrai: Int = 1) : AutoCloseable {
-    private val env = OrtEnvironment.getEnvironment()
+    private val env = onnx
     // Di Dimensity 9500, 3 dan 1 utas menghemat 43% tenaga CPU dibanding 4 dan 4, dengan tambahan 0,13 detik per bacaan.
     private fun muat(nama: String, utas: Int): OrtSession =
         OrtSession.SessionOptions().use { it.setIntraOpNumThreads(utas); env.createSession(File(folder, nama).path, it) }

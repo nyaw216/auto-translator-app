@@ -1,10 +1,10 @@
 package io.github.nyaw216.autotranslate.baca
 
 import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.content.res.AssetManager
 import android.graphics.Bitmap
+import io.github.nyaw216.autotranslate.onnx
 import java.nio.FloatBuffer
 import kotlin.math.roundToInt
 
@@ -13,7 +13,7 @@ import kotlin.math.roundToInt
  * Baris itu dibaca ulang dengan PP-OCRv5 eslav, 8 MB. Huruf Latin di antaranya juga terbaca.
  */
 class BacaKiril(aset: AssetManager) : AutoCloseable {
-    private val env = OrtEnvironment.getEnvironment()
+    private val env = onnx
     private val sesi = OrtSession.SessionOptions().use { it.setIntraOpNumThreads(2); env.createSession(aset.open("kiril.onnx").use { b -> b.readBytes() }, it) }
     private val aksara = listOf("") + aset.open("kiril.txt").bufferedReader().use { it.readLines() }.filter { it.isNotEmpty() } + " "
 
