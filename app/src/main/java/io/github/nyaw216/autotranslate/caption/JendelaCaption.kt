@@ -19,6 +19,7 @@ import android.widget.TextView
 import androidx.core.content.edit
 import io.github.nyaw216.autotranslate.R
 import io.github.nyaw216.autotranslate.setelan
+import io.github.nyaw216.autotranslate.tujuan
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -42,11 +43,13 @@ class JendelaCaption(private val ctx: Context, berhenti: () -> Unit) {
         addView(asli, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT); addView(kini, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
     }
     private val tombolAsli = tombol("") { denganAsli = !denganAsli; setelan.edit { putBoolean(ASLI, denganAsli) }; terapkan() }
+    private val tombolTujuan = tombol("") { ctx.tujuan = ctx.tujuan.lain; terapkan() }
     private val kendali = LinearLayout(ctx).apply {
         background = alas(0xFF16181D.toInt(), 24f)
         visibility = View.GONE
-        addView(tombol("Ukuran huruf") { ukuran = (ukuran + 1) % HURUF.size; setelan.edit { putInt(UKURAN, ukuran) }; terapkan() })
+        addView(tombol("Huruf") { ukuran = (ukuran + 1) % HURUF.size; setelan.edit { putInt(UKURAN, ukuran) }; terapkan() })
         addView(tombolAsli)
+        addView(tombolTujuan)
         addView(tombol("Matikan") { berhenti() })
     }
 
@@ -174,6 +177,7 @@ class JendelaCaption(private val ctx: Context, berhenti: () -> Unit) {
         kini.textSize = HURUF[ukuran]
         asli.textSize = HURUF[ukuran] * 0.8f
         tombolAsli.text = if (denganAsli) "Tanpa teks asli" else "Teks asli"
+        tombolTujuan.text = "Ke ${ctx.tujuan.lain.nama}"
         if (!denganAsli) asli.visibility = View.GONE
     }
 

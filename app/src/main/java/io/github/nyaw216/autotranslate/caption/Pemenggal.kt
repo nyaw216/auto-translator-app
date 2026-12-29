@@ -115,7 +115,7 @@ internal fun cariBatas(d: Dengaran, panjang: Float, ujung: Float, diam: Float): 
     val akhir = d.sampai.lastIndex
     val tuntas = TUNTAS.containsMatchIn(d.teks)
     if (berhentiAwal(d, ujung)) return akhir
-    if (diam >= 0.7f && (tuntas || cukup(d.teks) || diam >= 1.5f) || diam >= 0.3f && tuntas && cukup(d.teks)) return akhir
+    if (diam >= 0.7f && (tuntas || cukup(d.teks) || diam >= 1.5f) || diam >= 0.5f && tuntas && cukup(d.teks)) return akhir
     // Tulisan di ujung simpanan masih bisa berubah setelah sambungannya terdengar.
     fun boleh(jeda: Float) = (0 until akhir).filter { d.utuh(it) && panjang - d.waktu[it] >= jeda }
     boleh(0.6f).lastOrNull { TUNTAS.containsMatchIn(d.sampai[it]) && cukup(d.sampai[it]) }?.let { return it }

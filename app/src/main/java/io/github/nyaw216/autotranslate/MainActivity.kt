@@ -41,6 +41,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -58,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -80,6 +84,8 @@ private val PAKET_AWAL = linkedMapOf("id" to "Indonesia", "en" to "Inggris", "ja
 
 private data class Keadaan(
     val asisten: Boolean = false,
+    /** Masih terpilih sebagai asisten, tetapi Android tidak lagi menjalankannya, misalnya sesudah "Paksa berhenti". */
+    val terlepas: Boolean = false,
     /** null bila Android tidak mau memberi tahu. Sesi terjemahan akan menjelaskannya sendiri. */
     val gambarLayar: Boolean? = null,
     val gelembungBoleh: Boolean = false,
@@ -106,7 +112,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setelan().registerOnSharedPreferenceChangeListener(pantau)
         enableEdgeToEdge()
-        setContent { Tema { keadaan?.let { Halaman(it) } } }
+        setContent { Tema { Surface(Modifier.fillMaxSize()) { keadaan?.let { Halaman(it) } } } }
     }
 
     override fun onDestroy() {
@@ -129,14 +135,19 @@ class MainActivity : ComponentActivity() {
             bahasa = runCatching { PaketBahasa.terpasang() }.getOrDefault(emptySet()),
             gemma = Gemma.ada(this),
         )
+        if (keadaan!!.asisten && AsistenService.aktif == null) {
+            delay(2_500) // Android biasanya menyusul sebentar setelah aplikasinya dibuka
+            keadaan = keadaan!!.copy(terlepas = AsistenService.aktif == null)
+        }
         if (keadaan!!.asisten) Gemma.hangatkan(this) // pemuatan pertama setelah dipasang bisa lebih dari setengah menit
     }
 
     private fun langkah(k: Keadaan) = listOf(
         Langkah(
             "Jadikan asisten",
-            if (k.asisten) "Tinggal nyalakan “Gunakan screenshot”." else "Pilih ${getString(R.string.app_name)}, lalu nyalakan “Gunakan screenshot”.",
-            "Buka setelan asisten", k.asisten && k.gambarLayar != false,
+            if (k.terlepas) "Pilih asisten lain dulu, lalu pilih ${getString(R.string.app_name)} lagi."
+            else if (k.asisten) "Tinggal nyalakan “Gunakan screenshot”." else "Pilih ${getString(R.string.app_name)}, lalu nyalakan “Gunakan screenshot”.",
+            "Buka setelan asisten", k.asisten && !k.terlepas && k.gambarLayar != false,
         ) { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) },
         Langkah("Izinkan gelembung", "Cari ${getString(R.string.app_name)} di daftar, lalu izinkan.", "Buka izin gelembung", k.gelembungBoleh) {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri()))
@@ -185,7 +196,7 @@ class MainActivity : ComponentActivity() {
             Column(Modifier.weight(1f).widthIn(max = 560.dp).verticalScroll(rememberScrollState())) {
                 Contoh(hidup = sekarang != null, Modifier.padding(top = 16.dp)) { AsistenService.aktif?.panggil() }
                 Text(
-                    if (sekarang != null) "Tiga langkah, sekali saja" else if (k.gelembung) "Siap dipakai" else "Gelembung mati",
+                    if (k.terlepas) "Android melepas asistennya" else if (sekarang != null) "Tiga langkah, sekali saja" else if (k.gelembung) "Siap dipakai" else "Gelembung mati",
                     Modifier.padding(top = 28.dp).semantics { heading() },
                     style = MaterialTheme.typography.headlineMedium,
                 )
@@ -212,6 +223,15 @@ class MainActivity : ComponentActivity() {
             Modifier.padding(top = 8.dp, bottom = 16.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        var ke by remember { mutableStateOf(tujuan) }
+        Text("Terjemahkan ke")
+        PilihTujuan(ke, Modifier.padding(top = 8.dp, bottom = 16.dp)) { ke = it; tujuan = it }
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth().clickable { startActivity(TeksActivity.niat(this@MainActivity)) }.heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Ketik atau tempel teks", Modifier.weight(1f))
+            Image(painterResource(R.drawable.ic_lanjut), null, Modifier.size(24.dp), colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant))
+        }
+        HorizontalDivider()
         val ubah: (Boolean) -> Unit = { ya ->
             setelan().edit { putBoolean(GELEMBUNG, ya) }
             AsistenService.aktif?.segarkan()
@@ -238,6 +258,17 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
+fun PilihTujuan(kini: Tujuan, modifier: Modifier = Modifier, ubah: (Tujuan) -> Unit) = SingleChoiceSegmentedButtonRow(modifier.fillMaxWidth()) {
+    val warna = MaterialTheme.colorScheme
+    Tujuan.entries.forEachIndexed { i, t ->
+        SegmentedButton(
+            selected = t == kini, onClick = { ubah(t) }, shape = SegmentedButtonDefaults.itemShape(i, Tujuan.entries.size), modifier = Modifier.heightIn(min = 48.dp), icon = {},
+            colors = SegmentedButtonDefaults.colors(activeContainerColor = warna.primary, activeContentColor = warna.onPrimary, inactiveContainerColor = warna.surface, inactiveContentColor = warna.onSurface, activeBorderColor = warna.outlineVariant, inactiveBorderColor = warna.outlineVariant),
+        ) { Text(t.nama) }
+    }
+}
+
+@Composable
 private fun BarisInfo(judul: String, nilai: String) = Row(
     Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -257,7 +288,7 @@ private fun BarisLangkah(nomor: Int, l: Langkah, sekarang: Boolean, bisa: Boolea
         Modifier.size(32.dp).clip(CircleShape).background(if (l.beres || sekarang) warna.primary else warna.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
-        if (l.beres) Image(painterResource(R.drawable.ic_centang), "Selesai", Modifier.size(20.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(warna.onPrimary))
+        if (l.beres) Image(painterResource(R.drawable.ic_centang), "Selesai", Modifier.size(20.dp), colorFilter = ColorFilter.tint(warna.onPrimary))
         else Text("$nomor", color = if (sekarang) warna.onPrimary else warna.onSurfaceVariant, fontWeight = FontWeight.Medium)
     }
     Column(Modifier.padding(top = 4.dp)) {
@@ -287,7 +318,7 @@ private fun Contoh(hidup: Boolean, modifier: Modifier, terjemahkan: () -> Unit) 
 }
 
 @Composable
-private fun Tema(isi: @Composable () -> Unit) {
+fun Tema(isi: @Composable () -> Unit) {
     val tinta = colorResource(R.color.tinta)
     val kuning = colorResource(R.color.kuning)
     MaterialTheme(
@@ -298,5 +329,6 @@ private fun Tema(isi: @Composable () -> Unit) {
             primary = tinta, onPrimary = kuning, background = Color.White, surface = Color.White, onSurface = tinta,
             onBackground = tinta, surfaceVariant = Color(0xFFE9EAED), onSurfaceVariant = Color(0xFF565A64), outlineVariant = Color(0xFFE9EAED),
         ),
-    ) { Surface(Modifier.fillMaxSize(), content = isi) }
+        content = isi,
+    )
 }

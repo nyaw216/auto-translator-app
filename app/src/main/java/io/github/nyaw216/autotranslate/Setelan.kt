@@ -12,7 +12,9 @@ const val GELEMBUNG = "gelembung"
 /** Bahasa hasil terjemahan. [sendiri] adalah bahasa yang dibiarkan apa adanya. */
 enum class Tujuan(val kode: String, val nama: String, val sendiri: Set<String>) {
     INDONESIA("id", "Indonesia", setOf("id", "ms")),
-    INGGRIS("en", "Inggris", setOf("en")),
+    INGGRIS("en", "Inggris", setOf("en"));
+
+    val lain get() = if (this == INDONESIA) INGGRIS else INDONESIA
 }
 
 const val TUJUAN = "tujuan"

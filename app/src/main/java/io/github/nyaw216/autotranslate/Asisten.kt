@@ -110,7 +110,8 @@ class SesiService : VoiceInteractionSessionService() {
 /** Satu kali terjemahan layar. Back menutupnya, dan aplikasi di bawahnya tidak pernah ditinggalkan. */
 class Sesi(service: SesiService) : VoiceInteractionSession(service) {
     private val pembaca get() = Hangat.pembaca(context)
-    private val layar by lazy { LayarTerjemahan(context, ::hide) }
+    private val layar by lazy { LayarTerjemahan(context, ::gantiTujuan, ::hide) }
+    private var potret: Bitmap? = null // selama hasilnya tampil, supaya bisa diterjemahkan ulang ke bahasa lain
     private val lingkup = MainScope()
     private var kerja: Job? = null
 
@@ -135,11 +136,22 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
     }
 
     override fun onHandleScreenshot(screenshot: Bitmap?) {
+        if (screenshot == null) { kerja?.cancel(); return tanpaGambar() }
+        potret = screenshot
+        mulai(screenshot)
+    }
+
+    private fun gantiTujuan() {
+        context.tujuan = context.tujuan.lain
+        AsistenService.mulaiMs = SystemClock.elapsedRealtime()
+        potret?.let(::mulai)
+    }
+
+    private fun mulai(gambar: Bitmap) {
         kerja?.cancel()
-        if (screenshot == null) return tanpaGambar()
         kerja = lingkup.launch {
             try {
-                terjemahkan(screenshot)
+                terjemahkan(gambar)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -153,6 +165,7 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
         super.onHide()
         kerja?.cancel()
         kerja = null
+        potret = null
         layar.kosongkan()
         AsistenService.aktif?.gelembungTampil(true)
     }
@@ -225,7 +238,7 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
                     sebelum?.join()
                     haluskan(lot.map { it.second }, tujuan, dikenal.toList()) { i, t ->
                         ingatan.simpan(lot[i].second.blok.teks, t)
-                        lingkup.launch { isi(lot[i].first, t, akurat = true) }
+                        launch { isi(lot[i].first, t, akurat = true) } // ikut batal bila terjemahannya diulang
                     }
                 }
             }
@@ -261,7 +274,7 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
             belumAda.isNotEmpty() && final.size < jumlah -> tawarkanPaket(belumAda, asli)
             terisi.isNotEmpty() -> Unit
             jumlah > 0 -> error("tidak ada satu pun yang diterjemahkan")
-            adaTeks -> layar.pesan("Tidak ada bahasa asing", "Teks di layar ini sudah berbahasa ${tujuan.nama}.")
+            adaTeks -> layar.pesan("Tidak ada bahasa asing", "Teks di layar ini sudah berbahasa ${tujuan.nama}.", "Terjemahkan ke ${tujuan.lain.nama}", ::gantiTujuan)
             else -> layar.pesan("Tidak ada teks di layar ini", "Gulir ke bagian yang ada tulisannya, lalu ketuk gelembungnya lagi.")
         }
     }

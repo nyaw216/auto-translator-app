@@ -36,7 +36,7 @@ import kotlin.math.min
 
 /** Gambar layar yang dibekukan, terjemahan di atas teks aslinya, dan bilah kendali di jangkauan jempol. */
 @SuppressLint("ViewConstructor")
-class LayarTerjemahan(ctx: Context, private val tutup: () -> Unit) : FrameLayout(ctx) {
+class LayarTerjemahan(ctx: Context, private val gantiTujuan: () -> Unit, private val tutup: () -> Unit) : FrameLayout(ctx) {
     /** [balon] adalah tambalan seukuran bubble, null untuk teks biasa. */
     class Alas(val warna: Warna, val balon: Bitmap?)
 
@@ -66,6 +66,12 @@ class LayarTerjemahan(ctx: Context, private val tutup: () -> Unit) : FrameLayout
         setPadding(px(16), 0, px(12), 0)
         setOnClickListener { asli = !asli; text = if (asli) "Lihat terjemahan" else LIHAT_ASLI; tutupKartu(); tepikanBilah(); this@LayarTerjemahan.invalidate() }
     }
+    private val tombolTujuan = tulisan(14f, ctx.getColor(R.color.kuning), tebal = true).apply {
+        gravity = Gravity.CENTER
+        minHeight = px(48)
+        setPadding(px(12), 0, px(12), 0)
+        setOnClickListener { gantiTujuan() }
+    }
     private val bilah = LinearLayout(ctx).apply {
         gravity = Gravity.CENTER_VERTICAL
         background = alas(28f)
@@ -75,6 +81,7 @@ class LayarTerjemahan(ctx: Context, private val tutup: () -> Unit) : FrameLayout
         isClickable = true
         addView(status)
         addView(tombolAsli)
+        addView(tombolTujuan)
         addView(ImageButton(ctx).apply {
             setImageResource(R.drawable.ic_tutup)
             background = null
@@ -106,6 +113,7 @@ class LayarTerjemahan(ctx: Context, private val tutup: () -> Unit) : FrameLayout
         kosongkan()
     }
 
+    private val lafal = Lafal(ctx)
     private var mulaiY = 0f
 
     fun kosongkan() {
@@ -149,6 +157,8 @@ class LayarTerjemahan(ctx: Context, private val tutup: () -> Unit) : FrameLayout
         status.text = teks
         status.visibility = if (teks == null) GONE else VISIBLE
         tombolAsli.visibility = if (tambalan.any { it.teks != null }) VISIBLE else GONE
+        tombolTujuan.text = "Ke ${context.tujuan.lain.nama}"
+        tombolTujuan.visibility = if (teks == null) tombolAsli.visibility else GONE
     }
 
     fun berhentiMembaca() = sapu(false)
@@ -182,15 +192,18 @@ class LayarTerjemahan(ctx: Context, private val tutup: () -> Unit) : FrameLayout
         isiKartu.removeAllViews()
         isiKartu.addView(tulisan(20f, 0xFFFFFFFF.toInt()).apply { text = teks; setTextIsSelectable(false); setLineSpacing(0f, 1.15f) })
         isiKartu.addView(tulisan(14f, 0xB3FFFFFF.toInt()).apply { text = t.potong.blok.teks; setPadding(0, px(10), 0, px(6)) })
-        isiKartu.addView(tautan("Salin terjemahan") {
-            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Terjemahan", teks))
-            (it as TextView).text = "Tersalin"
+        isiKartu.addView(LinearLayout(context).apply {
+            addView(tautan("Salin") {
+                context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Terjemahan", teks))
+                (it as TextView).text = "Tersalin"
+            }.apply { minWidth = px(48); setPadding(0, 0, px(24), 0) })
+            addView(tautan("Dengarkan aslinya") { lafal.ucapkan(t.potong.blok.teks, t.potong.bahasa) })
         })
         kartu.scrollTo(0, 0)
         kartu.visibility = VISIBLE
     }
 
-    private fun tutupKartu() { kartu.visibility = GONE }
+    private fun tutupKartu() { kartu.visibility = GONE; lafal.tutup() }
 
     @SuppressLint("ClickableViewAccessibility") // isi seluruh terjemahan ada di contentDescription
     override fun onTouchEvent(e: MotionEvent): Boolean {
