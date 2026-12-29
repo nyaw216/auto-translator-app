@@ -48,5 +48,7 @@ class TeksBerjalanTest {
         val t = TeksBerjalan()
         t.selesai("Kamu datang?"); t.selesai("Kalau sempat,"); t.selesai("aku datang.")
         assertEquals("Kamu datang?\nKalau sempat, aku datang.", t.habiskan())
+        t.selesai("Tapi soal itu,"); t.habiskan(); t.tulis("Dalam rekaman itu")
+        assertEquals("Kamu datang?\nKalau sempat, aku datang.\nTapi soal itu,\nDalam rekaman", t.habiskan())
     }
 }

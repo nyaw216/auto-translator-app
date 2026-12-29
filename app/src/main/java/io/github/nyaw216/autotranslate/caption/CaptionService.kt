@@ -116,7 +116,8 @@ class CaptionService : Service() {
                     val hening = potongan.all { it.toInt() == 0 }
                     if (!hening && senyap >= 5 * HZ / JENDELA) utama.post(::kabariBersuara)
                     senyap = if (hening) senyap + 1 else 0
-                    if (senyap == 5 * HZ / JENDELA) utama.post(::kabariSenyap)
+                    // Berkala: videonya bisa baru diputar sesudah ini, dan di aplikasi yang melarang direkam pesannya berbeda.
+                    if (senyap > 0 && senyap % (5 * HZ / JENDELA) == 0) utama.post(::kabariSenyap)
                     if (senyap > 2 * HZ / JENDELA) continue // tidak ada yang diputar; ucapan terakhir sudah selesai dipotong
                     alur.masuk(FloatArray(JENDELA) { potongan[it] / 32768f })
                 }

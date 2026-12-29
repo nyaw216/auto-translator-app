@@ -132,7 +132,11 @@ class UjiActivity : ComponentActivity() {
     /** Alur caption yang sebenarnya, tetapi suaranya dari berkas dan berjalan sesuai waktu nyata. */
     private fun ujiCaption(menit: Int) = runBlocking {
         val daya = getSystemService(PowerManager::class.java)
-        val alur = AlurCaption(this@UjiActivity) { asli, jadi, selesai -> if (selesai) catat("caption: $asli => $jadi") }
+        val jendela = withContext(Dispatchers.Main) { JendelaCaption(this@UjiActivity) {}.also { it.pasang() } }
+        val alur = AlurCaption(this@UjiActivity) { asli, jadi, selesai ->
+            jendela.tampilkan(asli, jadi, selesai)
+            if (selesai) catat("caption: $asli => $jadi")
+        }
         val siap = CompletableDeferred<Unit>()
         val kerja = launch(Dispatchers.Default) { alur.jalan { siap.complete(Unit) } }
         siap.await()
@@ -151,6 +155,7 @@ class UjiActivity : ComponentActivity() {
         delay(4_000)
         kerja.cancelAndJoin()
         alur.lepas()
+        withContext(Dispatchers.Main) { jendela.lepas() }
     }
 
     /** @return terjemahan, ms ke potongan pertama, ms total */

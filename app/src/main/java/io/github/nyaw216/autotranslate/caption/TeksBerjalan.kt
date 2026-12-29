@@ -25,7 +25,13 @@ class TeksBerjalan {
         awalUcapan = isi.length
     }
 
-    private fun ganti(ucapan: String) { isi = isi.take(maxOf(awalUcapan, 0)) + ucapan.drop(maxOf(-awalUcapan, 0)); tampil = minOf(tampil, isi.length) }
+    private fun ganti(ucapan: String) {
+        val lalu = isi.take(maxOf(awalUcapan, 0))
+        // Koma di akhir belum tentu bersambung: huruf besar berarti model memulai kalimat baru.
+        val awal = if (lalu.endsWith(' ') && ucapan.firstOrNull()?.isUpperCase() == true) lalu.dropLast(1) + "\n" else lalu
+        isi = awal + ucapan.drop(maxOf(-awalUcapan, 0))
+        tampil = minOf(tampil, isi.length)
+    }
 
     /** Menampilkan satu kata lagi bila [jatah] hurufnya cukup. Mengembalikan jatah yang terpakai. */
     fun maju(jatah: Int): Int {
