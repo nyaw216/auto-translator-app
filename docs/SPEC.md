@@ -9,15 +9,15 @@ Pengguna Android yang tidak paham bahasa di layar atau di video tanpa CC, dan ti
 ## 2. Alur utama
 
 **Mode Teks (aplikasi, web, gambar, atau manga)**
-1. Ketuk gelembung melayang. Gestur asisten juga bisa, bila HP menyediakannya.
+1. Ketuk gelembung melayang. Tahan gelembung yang sama untuk caption. Gestur asisten juga bisa, bila HP menyediakannya.
 2. Layar membeku di tempat, dan terjemahan langsung menimpa teks aslinya seperti Google Lens.
 3. Tekan Back: kembali ke posisi scroll semula, karena aplikasi di bawahnya tidak pernah ditinggalkan.
 
 **Mode Caption (video tanpa CC)**
-1. Nyalakan dari tile panel cepat, setujui dialog rekam dari Android. Ketuk lagi untuk mematikan; tidak pernah menyala sendiri.
+1. Tahan gelembung, atau ketuk tile panel cepat, lalu setujui dialog rekam dari Android. Ulangi untuk mematikan; tidak pernah menyala sendiri.
 2. Putar video di YouTube, web LMS, atau pemutar lain. Sumbernya audio internal HP, bukan mikrofon. Subtitle melayang menampilkan terjemahan, dengan teks asli sebagai pilihan.
 
-**Prinsip kedua mode:** hasil cepat muncul dulu, lalu diganti versi yang lebih akurat.
+**Bolak-balik halaman:** balon yang pernah diterjemahkan langsung tampil dengan arti yang sama. Ingatannya per balon dan hanya di RAM; hilang saat gelembung disembunyikan atau aplikasinya dimatikan.
 
 ## 3. Kriteria terima
 
@@ -40,22 +40,20 @@ iOS, rilis Play Store, dubbing, panggilan telepon atau video call, Netflix/Disne
 ## 5. Arsitektur
 
 ```
-MODE TEKS     sesi asisten → screenshot → OCR + posisi → ML Kit (cepat) → tampil → Gemma 4 E2B mengganti per baris
+MODE TEKS     sesi asisten → screenshot → OCR + posisi → ML Kit (cepat) → tampil → Gemma 4 mengganti per baris
 
-MODE CAPTION  AudioPlaybackCapture → 16 kHz mono → Silero VAD memotong 1–4,5 detik di jeda napas
-              → Parakeet umum atau Jepang (dipilih otomatis) → Gemma, satu percakapan sepanjang video
-              → dua baris bergulir; kata yang sudah tampil tidak pernah berubah
+MODE CAPTION  AudioPlaybackCapture → 16 kHz mono → simpan suara sejak kalimat terakhir (Silero VAD)
+              → Cohere Transcribe membaca ulang tiap jeda → kalimat dilepas saat isinya tuntas
+              → Gemma, satu percakapan sepanjang video → dua baris bergulir, tiap kalimat di barisnya sendiri
 ```
 
 | Bagian | Pilihan | Alasan | Yang ditolak |
 | --- | --- | --- | --- |
 | Aplikasi | Kotlin native + Compose | Semua inti fitur adalah API sistem Android | Flutter/React Native: intinya tetap harus ditulis native |
 | Tangkap layar | Jadi asisten digital bawaan (`VoiceInteractionSession.onHandleScreenshot`) | Tanpa dialog per sesi, Back ditangani sistem | AccessibilityService: diblokir Android 17 saat Advanced Protection aktif, izinnya jauh lebih luas |
-| Suara, Inggris dan Eropa | sherpa-onnx + Parakeet TDT 0.6B Ultra int8 (487 MB) | Lebih tepat dan 7× lebih cepat dari Qwen3-ASR (docs/UJI_CAPTION.md) | Nemotron streaming: lebih sering salah dan membuat teksnya berubah-ubah |
-| Suara, Jepang | sherpa-onnx + Parakeet TDT-CTC 0.6B Jepang int8 (489 MB) | Salah 9% huruf di siaran TV; Qwen3-ASR dan Nemotron salah hampir setengahnya | SenseVoice: gagal di data yang sama |
-| Suara, lainnya | Qwen3-ASR 0.6B int8 (879 MB), dimuat bila perlu | Korea, Mandarin, Thai | |
+| Suara | Cohere Transcribe 2.0 nano int8 (955 MB) lewat onnxruntime | 14 bahasa dalam satu model, paling sedikit salah di podcast, bertanda baca (docs/UJI_CAPTION.md) | Parakeet: kehilangan kata saat ada musik atau orang bersahutan. Qwen3-ASR dan SenseVoice: gagal di data yang sama |
 | Terjemahan cepat, Mode Teks | ML Kit (59 bahasa, ± 30 MB per bahasa) | Paling cepat, offline | |
-| Terjemahan utama | Gemma 4 E2B lewat LiteRT-LM (± 2,4 GB) | Bisa diberi konteks kalimat sebelumnya; 52 token/detik dan token pertama 0,3 detik di GPU S26 Ultra | Hy-MT2 1.8B lewat llama.cpp: ± 13 token/detik. Gemini Nano: dibatasi di latar belakang dan berkuota |
+| Terjemahan utama | Gemma 4 E4B lewat LiteRT-LM (3,5 GB) untuk RAM di atas 11 GB, selain itu E2B (2,5 GB) | Bisa diberi konteks kalimat sebelumnya; E4B jauh lebih wajar bahasanya | Hy-MT3 1.8B: kaku dan mencampur konteks. Gemini Nano: dibatasi di latar belakang dan berkuota |
 | OCR | ML Kit (Latin, Jepang, Korea, Mandarin, Devanagari) | Ringan, posisi teks tersedia | PP-OCRv5 menyusul untuk Arab, Thai, dan Kiril |
 | Manga dan komik | Detektor bubble `ogkalu/comic-text-and-bubble-detector` + `manga-ocr` (± 140 MB), keduanya ONNX, Apache-2.0 | Dilatih untuk teks vertikal dan furigana; satu bubble dibaca sebagai satu kesatuan | ML Kit saja: urutan kolom vertikal sering kacau |
 
@@ -75,7 +73,7 @@ MODE CAPTION  AudioPlaybackCapture → 16 kHz mono → Silero VAD memotong 1–4
 
 ## 7. Data dan keamanan
 
-- Audio dan gambar layar hanya di memori: tidak disimpan, tidak dikirim, tidak masuk log.
+- Audio, gambar layar, dan ingatan terjemahan hanya di memori: tidak disimpan, tidak dikirim, tidak masuk log.
 - Teks di layar dan ucapan adalah input tak tepercaya bagi Gemma, jadi dibungkus pembatas (`bungkus`). Keluarannya hanya ditampilkan sebagai teks, tidak pernah dijalankan.
 - Internet hanya untuk mengunduh model, diperiksa dengan SHA-256.
 - Yang disimpan hanya setelan. Bila hilang, cukup diatur ulang.
@@ -105,9 +103,8 @@ MODE CAPTION  AudioPlaybackCapture → 16 kHz mono → Silero VAD memotong 1–4
 - Tangkap audio: https://developer.android.com/media/platform/av-capture
 - MediaProjection: https://developer.android.com/media/grow/media-projection
 - Kebijakan audio Chromium (`kAllowAudioPlaybackCapture`): https://github.com/chromium/chromium/blob/159.0.8154.112/media/base/media_switches.cc
-- Parakeet (CC BY 4.0): https://huggingface.co/nvidia dan https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models
+- Cohere Transcribe 2.0 nano (Apache-2.0): https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano dan https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models
 - Silero VAD (MIT): https://github.com/snakers4/silero-vad
-- Qwen3-ASR (Apache-2.0): https://huggingface.co/Qwen/Qwen3-ASR-0.6B
 - Gemma 4 E2B (Apache-2.0): https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm
 - Hy-MT2: https://arxiv.org/html/2605.22064v1
 - ML Kit: https://developers.google.com/ml-kit/language/translation dan https://developers.google.com/ml-kit/vision/text-recognition/v2/languages

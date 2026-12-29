@@ -1,56 +1,67 @@
 # Uji caption, 30 Desember 2026
 
-Versi pertama dinilai user 30%: lambat, terjemahannya berubah-ubah selama orang bicara, dan baris lama tersangkut. Mesin dan tampilannya diganti seluruhnya.
+Dua mesin sebelumnya dinilai user 30% lalu 50%: kalimatnya terputus-putus, kadang bagus kadang ngawur. Penyebabnya diukur satu per satu, lalu pengenal suara, cara memenggal, penerjemah, dan tampilannya diganti.
 
 ## Pengenal suara
 
-Data: 22 klip rapat telepon berbahasa Inggris (Earnings-22) dan 21 klip siaran TV Jepang (ReazonSpeech), masing-masing ± 150 detik. Inggris dihitung per kata, Jepang per huruf. Transkrip Earnings-22 menyertakan gagap, dan sebagian klip ReazonSpeech tidak pas dengan suaranya, jadi kesalahan sebenarnya lebih kecil dari angkanya.
+Data: 7 potongan podcast dan siaran Jepang (150 detik per potongan: obrolan santai, bersahutan, bermusik, berita) dan 2 potongan podcast Inggris. Angkanya selisih huruf (Jepang) atau kata (Inggris) terhadap transkrip Whisper large-v3, yang sendirinya kadang salah, jadi angka ini untuk membandingkan model, bukan mutu mutlak.
 
-| Model | Inggris | Jepang | Jepang, 9 klip pertama |
+| Model | Jepang | Inggris | Catatan |
 | --- | --- | --- | --- |
-| **Parakeet Ultra** | **13,4%** | tidak bisa | |
-| **Parakeet Jepang** | tidak bisa | **9,4%** | **18,0%** |
-| Qwen3-ASR (versi lama) | 14,9% | | 59,5% |
-| Nemotron, diberi tahu bahasanya | 19,6% | | 45,0% |
-| Nemotron, versi lama | 22,5% | | |
-| SenseVoice | 40,6% | 81,4% | |
+| **Cohere Transcribe 2.0 nano** | **15,1%** | **7,1%** | 14 bahasa dalam satu model, bahasanya dikenali sendiri, bertanda baca |
+| Parakeet Jepang / Ultra (sebelumnya) | 18,4% | 8,5% | kehilangan kata saat ada musik atau orang bersahutan |
+| FunASR nano | 18,5% | | lambat |
+| Rumble-2 | 51% | | |
+| SenseVoice | 85% | | |
 
-Kecepatan di laptop, dijalankan sendirian: Parakeet 0,05 detik per detik suara. Qwen3-ASR 0,39 saat berjalan bersama satu uji lain.
+Per potongan, Cohere salah 7–9% untuk satu orang yang bicara jelas, dan 26–40% untuk obrolan ramai yang saling memotong. Penghilang bising GTCRN tidak menolong.
 
-Dipotong pendek (rata-rata 2,8 detik, paling panjang 6), Parakeet Ultra salah 15,3%: sedikit lebih buruk daripada dibaca utuh, tetapi tetap lebih baik dari versi lama.
+Aslinya dekoder Cohere menyalin ingatan 1.024 langkah untuk setiap token. `scripts/dekoder_cohere.py` membuatnya bebas ukuran: bebannya turun dari 0,175 menjadi 0,076 detik per detik suara di laptop.
 
-**Memilih bahasa.** Pada ucapan Inggris, Parakeet Jepang nyaris diam; pada ucapan Jepang, Parakeet Ultra menulis tersendat. Jumlah huruf per detik sudah cukup untuk membedakannya, jadi tidak perlu model pengenal bahasa.
+## Memenggal kalimat
 
-## Waktu di OPPO Find X9
+Cara lama memotong di jeda napas dan memaksa potong tiap 4,5–6 detik. Di podcast bermusik atau bersahutan, 33 dari 39 potongan dipaksa, jadi kalimatnya terbelah sebelum sempat diterjemahkan.
 
-Dihitung sejak ucapannya selesai dipotong. Suara dari berkas, berjalan sesuai waktu nyata.
+Sekarang suara sejak kalimat terakhir disimpan dan dibaca ulang tiap ada jeda atau tiap 1,2–4 detik (mengikuti kecepatan HP). Kalimat dilepas saat isinya tuntas, dan suaranya dipotong tepat di sana memakai waktu tiap token.
 
-| | Versi lama | Versi baru |
+| Jarak baca dan waktu tunggu | Keterlambatan median, Jepang | Salah |
 | --- | --- | --- |
-| Terjemahan mulai tampil | sementara, lalu berubah-ubah | 0,4–0,9 detik |
-| Terjemahan lengkap | 4,7–6,7 detik | 0,6–1,8 detik |
+| tetap 2,5 detik, tunggu 1 detik | 2,1–2,6 detik | 10% dan 32% |
+| menyesuaikan, tunggu 1 detik | 1,9–2,2 detik | 11% dan 34% |
+| **menyesuaikan, tunggu 0,6 detik** | **1,2–1,7 detik** | 11% dan 33% |
 
-YouTube sungguhan, 20 ucapan berturut-turut, video berputar di depan: mulai tampil 1,0 detik dan lengkap 1,5 detik (median), 90% lengkap di bawah 2,8 detik. Lebih lambat dari uji berkas karena YouTube ikut memakai CPU.
+Keterlambatan dihitung dari akhir kalimat sampai kalimatnya dilepas ke penerjemah, dengan perkiraan kecepatan HP. Bahasa Inggris 0,6 detik di ketiganya.
 
-Mode Teks di manga Pixiv (HP yang sama): terjemahan pertama 0,95–1,3 detik untuk 5–11 balon, sebelumnya 3,1–3,5 detik.
+## Penerjemah
+
+Gemma 4 E4B jauh lebih wajar dari E2B, dan Hy-MT3 1.8B ditolak karena kaku dan mencampur konteks. Instruksinya dipilih lewat penilaian buta: urutan versi diacak per kalimat, penilai tidak tahu versi mana yang baru. Makna dan enak dibaca, masing-masing 0–2.
+
+| Putaran | Versi | Makna | Enak dibaca |
+| --- | --- | --- | --- |
+| 1 (118 kalimat, 5 video) | lama | 1,36 | 1,34 |
+| | **P3** | **1,44** | **1,40** |
+| | P4, instruksi berbahasa Inggris | 1,33 | 1,38 |
+| 2 (85 kalimat, 4 video, 3 di antaranya baru) | P3 | 1,56 | 1,58 |
+| | P5 | 1,62 | 1,58 |
+| | P5 + catatan topik yang ditulis model | 1,65 | 1,52 |
+| | **P5 + ingatan percakapan panjang** | **1,66** | **1,55** |
+
+Selisih antarversi P5 terlalu kecil untuk disebut pemenang mutlak. Yang dipilih tidak butuh jeda tambahan untuk menulis catatan. Contoh di instruksi tidak boleh memuat nama orang: nama "Mizuno" dari contoh sempat muncul di catatan video lain.
 
 ## Yang masih salah
 
-- Satu ucapan bisa dibaca model yang keliru tepat saat bahasa videonya berganti.
-- Kalimat Jepang yang terpotong di tengah kehilangan subjek atau kata kerjanya.
-- Salah dengar nama orang tidak diperbaiki oleh Gemma.
+- Obrolan ramai yang saling memotong: kata salah dengar ikut diterjemahkan.
+- Ungkapan Inggris kadang harfiah, dan istilah olahraga kadang meleset (football Amerika → sepak bola).
+- Pelaku kalimat Jepang kadang tertukar karena subjeknya tidak diucapkan.
+- Bahasa di luar ar de el en es fr it ja ko nl pl pt vi zh tidak didukung.
 
 ## Berkas model
 
-Dari https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models: `sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8` ke folder `parakeet`, dan `sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8` ke folder `parakeet-ja`.
+Folder `files/models/cohere`, dari `sherpa-onnx-cohere-transcribe-2.0-nano-int8` di https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models (model asal: https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano, Apache-2.0). `decoder.int8.onnx` harus dilewatkan `scripts/dekoder_cohere.py` dulu.
 
 | Berkas | Ukuran | SHA-256 |
 | --- | --- | --- |
-| parakeet/decoder.int8.onnx | 11.8 MB | `1fab98fe6c12aded87d2da66272cc9e148d0a0044ce3850a12fe56302ec4a922` |
-| parakeet/encoder.int8.onnx | 42.5 MB | `8acac1919699fbb0e1d10bb60fd502e41929e3850c739534cbc5a6a451720c22` |
-| parakeet/encoder.int8.weights | 610.9 MB | `db43529de7127784ec7caddc94e1fe59bedd9571ac27efbd249d6ffb14e9b53d` |
-| parakeet/joiner.int8.onnx | 6.4 MB | `8a71aaccfdba3d451775507a889afd2257d2e754463fd81095a8c8f290f924c2` |
-| parakeet/tokens.txt | 0.1 MB | `d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d` |
-| parakeet-ja/model.int8.onnx | 42.6 MB | `ad70db6a3d5d5230e1df68eb39fd99e95c137748f50a74a5cfafd85f27b29c59` |
-| parakeet-ja/model.int8.weights | 613.1 MB | `36429f0c57f3db246a5eadb4684aa4bf3bda0a3cb8779e467e677cbc62703412` |
-| parakeet-ja/tokens.txt | 0.0 MB | `732f64c53909f2620c713f4106b487d92e6f54a6915b3cd3d1dbd32f9f4f392a` |
+| cohere/encoder.int8.onnx | 754,6 MB | `7625f9d004119645e2060e4838ac89eeece62b7908d69b210a4d33af56723104` |
+| cohere/decoder.int8.onnx (sesudah skrip) | 199,8 MB | `723c28392fef0dfc2dcc47f21ef0fdccc85099cd6cb36c69f7f697676bd1f469` |
+| cohere/tokens.txt | 0,2 MB | `21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899` |
+| gemma-besar.litertlm (gemma-4-E4B-it) | 3.486 MB | `5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d` |
