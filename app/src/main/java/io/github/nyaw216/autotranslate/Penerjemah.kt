@@ -99,7 +99,7 @@ object Gemma {
             val isi = bagian.map { teks[it] }
             val terkirim = mutableSetOf<Int>()
             fun kirim(keluaran: CharSequence, selesai: Boolean) = bacaNomor(keluaran.toString(), isi.size, selesai)
-                .forEach { (i, t) -> if (terkirim.add(i)) rapikanJawaban(t)?.let { hasil(bagian[i], it) } }
+                .forEach { (i, t) -> if (terkirim.add(i)) rapikanJawaban(t, isi[i])?.let { hasil(bagian[i], it) } }
             kirim(jawab(e, aturanLayar(tujuan, dikenal.takeLast(8)), bungkusLayar(isi, tujuan)) { potongan, sejauhIni -> if ('\n' in potongan) kirim(sejauhIni, selesai = false) }, selesai = true)
             if (terkirim.size < isi.size) Log.w(TAG, "gemma melewatkan ${isi.size - terkirim.size} dari ${isi.size} baris")
         }

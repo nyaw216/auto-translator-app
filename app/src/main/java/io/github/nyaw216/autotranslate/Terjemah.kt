@@ -120,17 +120,19 @@ fun aturanCaption(tujuan: Tujuan, lalu: List<Pair<String, String>>) = Conversati
 /** Benar bila masih ada aksara Jepang, Mandarin, atau Korea yang tidak ikut diterjemahkan. */
 fun adaSisaAksara(terjemahan: String) = SISA.containsMatchIn(terjemahan)
 
-/** Model kadang menyalin istilah aslinya di samping artinya. Null bila aksara aslinya tetap tersisa. */
-fun rapikanJawaban(t: String): String? {
+/** Model kadang menyalin istilah aslinya di samping artinya, atau menambah keterangan dalam kurung yang tidak ada di [asal]. Null bila aksara aslinya tetap tersisa. */
+fun rapikanJawaban(t: String, asal: String = t): String? {
     val m = SALINAN.matchEntire(t.trim())
     val bersih = if (m != null && adaSisaAksara(m.groupValues[1]) && !adaSisaAksara(m.groupValues[2])) m.groupValues[2].trim().replaceFirstChar { it.uppercase() }
     else t.trim().replace(DALAM_KURUNG) { if (adaSisaAksara(it.value)) "" else it.value }
-    return bersih.takeUnless(::adaSisaAksara)
+    val inti = if (asal.none { it in "(（[［" }) bersih.replace(KETERANGAN, "").ifEmpty { bersih } else bersih
+    return inti.takeUnless(::adaSisaAksara)
 }
 
 /** Untuk teks yang tampil selagi ditulis: aksara asli yang ikut tertulis cukup dibuang. */
 fun buangSisaAksara(t: String) = t.replace(SISA, "").replace(Regex("\\s+"), " ").trim()
 
 private val SALINAN = Regex("([^(（]+)[(（]([^)）]+)[)）]")
+private val KETERANGAN = Regex("\\s*\\([^)]*\\)$")
 private val DALAM_KURUNG = Regex("\\s*[(（][^)）]*[)）]")
 private val SISA = Regex("[\\u3040-\\u30ff\\u3400-\\u9fff\\uac00-\\ud7a3]")

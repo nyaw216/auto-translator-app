@@ -24,5 +24,11 @@ class TerjemahTest {
         assertEquals("Harga (sudah termasuk pajak)", rapikanJawaban("Harga (sudah termasuk pajak)"))
     }
 
+    @Test fun `keterangan tambahan dari model dibuang bila aslinya tidak berkurung`() {
+        assertEquals("Lepas", rapikanJawaban("Lepas (sambil menarik)", "はなして"))
+        assertEquals("Harga (sudah termasuk pajak)", rapikanJawaban("Harga (sudah termasuk pajak)", "価格（税込）"))
+        assertEquals("(Hehe)", rapikanJawaban("(Hehe)", "ふふ"))
+    }
+
     @Test fun `jawaban yang masih beraksara asing ditolak`() = assertEquals(null, rapikanJawaban("Kamu serius ですか?"))
 }
