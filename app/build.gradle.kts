@@ -21,7 +21,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
-    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    packaging {
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // sherpa-onnx dan onnxruntime sama-sama membawa libonnxruntime.so untuk 32-bit, dan 32-bit tidak kita pakai.
+        jniLibs.excludes += listOf("lib/x86/**", "lib/armeabi-v7a/**")
+    }
 }
 
 dependencies {
