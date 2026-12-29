@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Kuning subtitle di atas tinta: terbaca di atas aplikasi apa pun. -->
+    <color name="kuning">#FFD54A</color>
+    <color name="tinta">#16181D</color>
+</resources>

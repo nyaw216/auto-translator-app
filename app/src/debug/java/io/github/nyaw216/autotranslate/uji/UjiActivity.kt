@@ -84,6 +84,7 @@ class UjiActivity : ComponentActivity() {
                 when (uji) {
                     "asr" -> ujiAsr()
                     "terjemah" -> ujiTerjemah()
+                    "ocr" -> ujiOcr(this)
                     "panas" -> ujiPanas(menit = intent.getIntExtra("menit", 15))
                 }
                 catat("$uji: SELESAI")

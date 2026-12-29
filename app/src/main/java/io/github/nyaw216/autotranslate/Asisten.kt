@@ -1,67 +1,280 @@
 package io.github.nyaw216.autotranslate
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
 import android.service.voice.VoiceInteractionService
 import android.service.voice.VoiceInteractionSession
 import android.service.voice.VoiceInteractionSessionService
 import android.speech.RecognitionService
 import android.speech.SpeechRecognizer
 import android.util.Log
-import android.view.Gravity
 import android.view.View
-import android.widget.TextView
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.widget.Toast
+import androidx.core.content.edit
+import io.github.nyaw216.autotranslate.baca.Potong
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
-class AsistenService : VoiceInteractionService()
+const val TAG = "AutoTranslate"
+
+/** Selalu dijalankan sistem selama aplikasi ini menjadi asisten, jadi gelembungnya dipasang di sini. */
+class AsistenService : VoiceInteractionService() {
+    private var gelembung: Gelembung? = null
+    private val nanti = Handler(Looper.getMainLooper())
+    private val dinginkan = Runnable { Hangat.lepas() }
+
+    override fun onReady() {
+        super.onReady()
+        aktif = this
+        segarkan()
+    }
+
+    override fun onShutdown() {
+        aktif = null
+        gelembung?.lepas()
+        gelembung = null
+        super.onShutdown()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        gelembung?.letakkan()
+    }
+
+    /** Menyesuaikan gelembung dengan izin dan setelan terbaru. */
+    fun segarkan() {
+        if (Settings.canDrawOverlays(this) && setelan().getBoolean(GELEMBUNG, true)) {
+            (gelembung ?: Gelembung(this, ::panggil, ::sembunyikan).also { gelembung = it }).tampil()
+        } else {
+            gelembung?.lepas()
+        }
+    }
+
+    fun gelembungTampil(ya: Boolean) {
+        nanti.removeCallbacksAndMessages(null)
+        if (ya) {
+            segarkan()
+            nanti.postDelayed(dinginkan, MENGANGGUR_MS)
+        } else {
+            gelembung?.sembunyi()
+        }
+    }
+
+    private fun panggil() {
+        Gemma.hangatkan(this)
+        mulaiMs = SystemClock.elapsedRealtime()
+        nanti.removeCallbacksAndMessages(null)
+        // Sejak Android 17, gambar layar hanya diberikan bila aplikasi ini punya jendela yang terlihat saat meminta.
+        // Jadi gelembungnya dibeningkan supaya tidak ikut terpotret, bukan disembunyikan. Tunggunya dua bingkai.
+        gelembung?.beningkan()
+        // SHOW_WITH_SCREENSHOT saja tidak menghasilkan gambar. Data asisten lainnya tidak dibaca.
+        nanti.postDelayed({ showSession(Bundle(), VoiceInteractionSession.SHOW_WITH_ASSIST or VoiceInteractionSession.SHOW_WITH_SCREENSHOT) }, 50)
+        nanti.postDelayed({ segarkan() }, 2_000) // kalau sesinya batal muncul
+    }
+
+    private fun sembunyikan() {
+        setelan().edit { putBoolean(GELEMBUNG, false) }
+        segarkan()
+        Toast.makeText(this, "Gelembung disembunyikan. Nyalakan lagi dari aplikasi Auto Translate.", Toast.LENGTH_LONG).show()
+    }
+
+    companion object {
+        /** Terisi selama aplikasi ini menjadi asisten. */
+        var aktif: AsistenService? = null
+            private set
+        var mulaiMs = 0L
+    }
+}
 
 class SesiService : VoiceInteractionSessionService() {
     override fun onNewSession(args: Bundle?): VoiceInteractionSession = Sesi(this)
 }
 
-/** Tahap 0: membuktikan screenshot diterima dan Back mengembalikan ke aplikasi semula. */
+/** Satu kali terjemahan layar. Back menutupnya, dan aplikasi di bawahnya tidak pernah ditinggalkan. */
 class Sesi(service: SesiService) : VoiceInteractionSession(service) {
-    private var teks: TextView? = null
-    private var pesan = MENUNGGU
+    private val pembaca get() = Hangat.pembaca(context)
+    private val layar by lazy { LayarTerjemahan(context, ::hide) }
+    private val lingkup = MainScope()
+    private var kerja: Job? = null
 
-    override fun onCreateContentView(): View = TextView(context).apply {
-        gravity = Gravity.CENTER
-        textSize = 18f
-        setTextColor(Color.WHITE)
-        setBackgroundColor(0xCC000000.toInt())
-        text = pesan
-        teks = this
+    override fun onCreate() {
+        super.onCreate()
+        window.window?.apply {
+            setDecorFitsSystemWindows(false)
+            navigationBarColor = Color.TRANSPARENT
+            isNavigationBarContrastEnforced = false
+            insetsController?.hide(WindowInsets.Type.statusBars()) // sudah ada di gambar layarnya
+            attributes = attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
+        }
     }
+
+    override fun onCreateContentView(): View = layar
 
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
-        Log.i(TAG, "asisten: tampil flags=$showFlags")
+        AsistenService.aktif?.gelembungTampil(false)
+        // Gambar layar bisa datang lebih dulu dari sini, jadi jangan mengosongkan apa pun.
+        if (kerja == null) kerja = lingkup.launch { delay(3_000); tanpaGambar() }
     }
 
     override fun onHandleScreenshot(screenshot: Bitmap?) {
-        // Bisa datang sebelum onShow, bahkan sebelum tampilannya dibuat.
-        // Hanya ukuran dan ragam warnanya yang dicatat. Gambarnya tidak pernah disimpan.
-        val hasil = screenshot?.let { "${it.width}x${it.height}, ${ragamWarna(it)} warna" } ?: "kosong"
-        pesan = "Gambar layar: $hasil\n\nTekan Back untuk kembali"
-        teks?.text = pesan
-        Log.i(TAG, "asisten: screenshot $hasil")
+        kerja?.cancel()
+        if (screenshot == null) return tanpaGambar()
+        kerja = lingkup.launch {
+            try {
+                terjemahkan(screenshot)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "gagal menerjemahkan layar", e)
+                layar.pesan("Layar ini gagal diterjemahkan", "Tutup, lalu ketuk gelembungnya sekali lagi.")
+            }
+        }
     }
 
     override fun onHide() {
         super.onHide()
-        pesan = MENUNGGU
-        teks?.text = pesan
-        Log.i(TAG, "asisten: ditutup")
+        kerja?.cancel()
+        kerja = null
+        layar.kosongkan()
+        AsistenService.aktif?.gelembungTampil(true)
     }
 
-    private fun ragamWarna(b: Bitmap): Int {
-        val kecil = Bitmap.createScaledBitmap(b.copy(Bitmap.Config.ARGB_8888, false), 48, 96, true)
-        val px = IntArray(48 * 96).also { kecil.getPixels(it, 0, 48, 0, 0, 48, 96) }
-        return px.toSet().size
+    override fun onDestroy() {
+        lingkup.cancel()
+        super.onDestroy()
     }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        hide() // gambarnya sudah tidak cocok dengan layar yang diputar
+    }
+
+    private fun tanpaGambar() {
+        if (userDisabledShowContext and SHOW_WITH_SCREENSHOT != 0) {
+            layar.pesan("Gambar layar belum diizinkan", "Nyalakan “Gunakan screenshot” di setelan asisten.", "Buka setelan") {
+                startAssistantActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                hide()
+            }
+        } else {
+            layar.pesan("Layar ini dilindungi aplikasinya", "Aplikasi seperti bank melarang layarnya dibaca. Aplikasi lain tetap bisa.")
+        }
+    }
+
+    private suspend fun terjemahkan(asli: Bitmap) {
+        val gambar = withContext(Dispatchers.Default) { asli.copy(Bitmap.Config.ARGB_8888, false) }
+        layar.tampilkan(gambar)
+        val px = withContext(Dispatchers.Default) { IntArray(gambar.width * gambar.height).also { gambar.getPixels(it, 0, gambar.width, 0, 0, gambar.width, gambar.height) } }
+        val atasIsi = window.window!!.windowManager.currentWindowMetrics.windowInsets
+            .getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top
+        val adaGemma = Gemma.ada(context)
+        val belumAda = mutableSetOf<String>()
+        val final = mutableSetOf<Int>()
+        val terisi = mutableSetOf<Int>()
+        var adaTeks = false
+        var jumlah = 0
+
+        fun kabari() = layar.status(
+            when {
+                terisi.isEmpty() -> "Menerjemahkan…"
+                terisi.size < jumlah -> "Menerjemahkan ${terisi.size}/$jumlah"
+                adaGemma && final.size < jumlah -> "Memperhalus ${final.size}/$jumlah"
+                else -> null
+            },
+        )
+        fun isi(i: Int, teks: String, akurat: Boolean) {
+            if (!akurat && i in final) return
+            if (terisi.isEmpty()) catat("terjemahan pertama")
+            if (akurat) final += i
+            terisi += i
+            layar.isi(i, teks)
+            kabari()
+        }
+
+        coroutineScope {
+            pembaca.baca(gambar, px, atasIsi).collect { b ->
+                adaTeks = adaTeks || b.adaTeks
+                catat("terbaca ${b.potong.size} potong")
+                if (b.potong.isEmpty()) return@collect
+                val alas = withContext(Dispatchers.Default) { b.potong.map { alas(px, gambar, it) } }
+                val awal = layar.tambah(b.potong, alas)
+                jumlah += b.potong.size
+                kabari()
+                launch { belumAda += terjemahCepat(b.potong.map { it.blok.teks to it.bahasa }) { i, t -> isi(awal + i, t, akurat = false) } }
+                if (adaGemma) launch { haluskan(b.potong) { i, t -> lingkup.launch { isi(awal + i, t, akurat = true) } } }
+            }
+        }
+        layar.berhentiMembaca()
+        layar.status(null)
+        catat("selesai, ${final.size} dari $jumlah oleh Gemma")
+        when {
+            terisi.isNotEmpty() -> Unit
+            jumlah > 0 && belumAda.isNotEmpty() -> tawarkanPaket(belumAda, asli)
+            jumlah > 0 -> error("tidak ada satu pun yang diterjemahkan")
+            adaTeks -> layar.pesan("Tidak ada bahasa asing", "Teks di layar ini sudah berbahasa Indonesia.")
+            else -> layar.pesan("Tidak ada teks di layar ini", "Gulir ke bagian yang ada tulisannya, lalu ketuk gelembungnya lagi.")
+        }
+    }
+
+    private fun alas(px: IntArray, gambar: Bitmap, p: Potong): LayarTerjemahan.Alas {
+        val warna = warnaTambalan(px, gambar.width, gambar.height, p.blok.kotak)
+        val balon = p.blok.wadah?.let { w ->
+            Bitmap.createBitmap(isiBalon(px, gambar.width, gambar.height, w, warna.latar), w.lebar, w.tinggi, Bitmap.Config.ARGB_8888)
+        }
+        return LayarTerjemahan.Alas(warna, balon)
+    }
+
+    /** Gemma gagal bukan akhir segalanya: terjemahan cepatnya sudah tampil. */
+    private suspend fun haluskan(potong: List<Potong>, hasil: (Int, String) -> Unit) = try {
+        Gemma.terjemahkan(context, potong.map { it.blok.teks }, hasil)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e(TAG, "gemma gagal", e)
+        Unit
+    }
+
+    private fun tawarkanPaket(bahasa: Set<String>, asli: Bitmap) {
+        val nama = bahasa.joinToString(" dan ") { Locale.forLanguageTag(it).getDisplayLanguage(Locale.forLanguageTag("id")) }
+        layar.pesan("Bahasa $nama belum terpasang", "Unduh sekali, sekitar ${30 * bahasa.size} MB. Setelah itu bisa dipakai tanpa internet.", "Unduh sekarang") {
+            layar.pesan("Mengunduh bahasa $nama…", "Terjemahannya muncul begitu selesai.")
+            kerja = lingkup.launch {
+                try {
+                    (bahasa + TUJUAN).forEach { PaketBahasa.unduh(it) }
+                    layar.kosongkan()
+                    terjemahkan(asli)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "paket bahasa gagal diunduh", e)
+                    layar.pesan("Unduhan gagal", "Periksa koneksi internet, lalu coba lagi.", "Coba lagi") { tawarkanPaket(bahasa, asli) }
+                }
+            }
+        }
+    }
+
+    /** Hanya waktu dan jumlah. Isi layar tidak pernah masuk log. */
+    private fun catat(apa: String) = Log.i(TAG, "layar: $apa, ${SystemClock.elapsedRealtime() - AsistenService.mulaiMs} ms")
 }
 
+/** Syarat Android agar aplikasi bisa dipilih sebagai asisten. */
 class PengenalKosong : RecognitionService() {
     override fun onStartListening(intent: Intent?, listener: Callback?) {
         listener?.error(SpeechRecognizer.ERROR_RECOGNIZER_BUSY)
@@ -69,7 +282,3 @@ class PengenalKosong : RecognitionService() {
     override fun onCancel(listener: Callback?) = Unit
     override fun onStopListening(listener: Callback?) = Unit
 }
-
-private const val MENUNGGU = "Menunggu gambar layar…"
-
-const val TAG = "AutoTranslate"

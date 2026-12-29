@@ -1,0 +1,73 @@
+package io.github.nyaw216.autotranslate.baca
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SaringTest {
+    private fun p(kiri: Int, atas: Int, kanan: Int, bawah: Int, teks: String, yakin: Float = 0.9f) =
+        Paragraf(listOf(Baris(Kotak(kiri, atas, kanan, bawah), teks, yakin)))
+
+    // Angka-angka di bawah berasal dari pembacaan nyata halaman uji di emulator.
+    @Test fun `judul yang terbelah dua digabung lagi`() {
+        val h = gabung(listOf(p(61, 354, 882, 421, "Week 3: Why the learning"), p(63, 451, 449, 496, "rate matters"), p(860, 162, 988, 202, "Sign in")))
+        assertEquals(listOf("Sign in", "Week 3: Why the learning rate matters"), h.map { it.teks }.sorted())
+        assertEquals(Kotak(61, 354, 882, 496), h.first { it.teks.startsWith("Week") }.kotak)
+    }
+
+    @Test fun `kalimat Korea yang terpotong digabung dengan spasi, Jepang tanpa spasi`() {
+        val ko = gabung(listOf(p(48, 834, 707, 885, "영업시간은 오전 10시부터 오후"), p(62, 912, 733, 955, "8시까지입니다.")))
+        assertEquals(listOf("영업시간은 오전 10시부터 오후 8시까지입니다."), ko.map { it.teks })
+        val ja = gabung(listOf(p(60, 333, 1008, 400, "週末に行きたい小さな喫"), p(60, 425, 210, 487, "茶店")))
+        assertEquals(listOf("週末に行きたい小さな喫茶店"), ja.map { it.teks })
+    }
+
+    @Test fun `paragraf, daftar menu, dan judul pendek di atas isi tidak ikut digabung`() {
+        val paragraf = listOf(p(62, 912, 979, 960, "Late submissions lose 10% per day."), p(62, 1039, 814, 1087, "Need help? Post your question"))
+        val menu = listOf(p(60, 100, 300, 140, "Settings"), p(60, 200, 320, 240, "Privacy"))
+        val judul = listOf(p(60, 100, 200, 140, "Notes"), p(60, 160, 1000, 200, "A long line of body text under the title"))
+        for (x in listOf(paragraf, menu, judul)) assertEquals(x.size, gabung(x).size)
+    }
+
+    @Test fun `aksara dipilih dari yang paling diyakini, bukan yang paling banyak`() {
+        val ja = listOf(p(0, 0, 9, 9, "京都には昔ながらの喫茶店がたくさん", 0.81f))
+        val koSalah = listOf(p(0, 0, 9, 9, "이에는자가의이에는자가의가나다라마바사", 0.26f))
+        assertTrue(cocok("ja", ja)); assertFalse(cocok("ko", koSalah))
+        val zh = listOf(p(0, 0, 9, 9, "上海有许多很有特色的小书店一", 0.6f))
+        assertTrue(cocok("zh", zh))
+        assertFalse("halaman Mandarin bukan Jepang", cocok("ja", listOf(p(0, 0, 9, 9, "上海有ロ多很有特色的小书店一这次我们介绍", 0.54f))))
+        assertFalse("satu ikon yang salah baca belum cukup", cocok("zh", listOf(p(0, 0, 9, 9, "口", 0.9f))))
+    }
+
+    @Test fun `angka, alamat, dan nama akun tidak diterjemahkan`() {
+        for (t in listOf("9:41", "12.5K", "https://pixiv.net/art", "pixiv.net", "@nyaw216", "a", "100%")) assertFalse(t, perluDiterjemahkan(t))
+        for (t in listOf("OK", "次の日", "え…?", "Sign in", "야", "See example.com for details")) assertTrue(t, perluDiterjemahkan(t))
+    }
+
+    @Test fun `halaman Indonesia tidak diterjemahkan, sisipan asingnya iya`() {
+        val teks = listOf("Beranda", "Harga kopi naik lagi minggu ini karena panen gagal", "Home", "The weather will be sunny tomorrow morning")
+        assertEquals(listOf(null, null, null, "en"), bahasaTiapBlok(teks, listOf("und", "id", "en", "en")))
+    }
+
+    @Test fun `teks pendek yang tak dikenali mengikuti bahasa halamannya`() =
+        assertEquals(listOf("en", "en"), bahasaTiapBlok(listOf("Menu", "In this lecture we will discuss gradient descent"), listOf("und", "en")))
+
+    @Test fun `aksara mengalahkan tebakan bahasa, dan kanji mengikuti ada tidaknya kana di halaman`() {
+        assertEquals(listOf("ja", "ja"), bahasaTiapBlok(listOf("待てよ!", "次日"), listOf("und", "zh")))
+        assertEquals(listOf("zh", "ko"), bahasaTiapBlok(listOf("登录", "안녕"), listOf("und", "en")))
+    }
+
+    @Test fun `baris-baris di satu balon menjadi satu ucapan, teks di luarnya tetap sendiri`() {
+        val balon = Kotak(0, 0, 200, 200)
+        val h = gabungKeBalon(listOf(p(20, 80, 180, 100, "DOING HERE?"), p(40, 20, 160, 40, "WHAT ARE YOU"), p(300, 20, 400, 40, "Later")), listOf(balon))
+        assertEquals(setOf("WHAT ARE YOU DOING HERE?" to balon, "Later" to null), h.map { it.first.teks to it.second }.toSet())
+    }
+
+    @Test fun `efek suara di luar balon dilewati, teriakan di dalam balon tidak`() {
+        val k = Kotak(0, 0, 9, 9)
+        assertTrue(efekSuara(BlokTeks(k, "ドドドド")))
+        assertFalse(efekSuara(BlokTeks(k, "ドドドド", wadah = k)))
+        assertFalse(efekSuara(BlokTeks(k, "次の日")))
+    }
+}

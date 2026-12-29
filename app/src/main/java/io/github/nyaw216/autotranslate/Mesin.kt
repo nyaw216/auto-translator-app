@@ -17,6 +17,7 @@ import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import java.io.File
 
 const val HZ = 16_000
+const val BERKAS_GEMMA = "gemma.litertlm"
 
 fun Context.folderModel() = File(filesDir, "models")
 
@@ -64,9 +65,9 @@ fun muatQwen3(models: File, thread: Int): OfflineRecognizer {
 
 fun muatGemma(ctx: Context, gpu: Boolean): Engine = Engine(
     EngineConfig(
-        modelPath = File(ctx.folderModel(), "gemma.litertlm").path,
+        modelPath = File(ctx.folderModel(), BERKAS_GEMMA).path,
         backend = if (gpu) Backend.GPU() else Backend.CPU(),
-        maxNumTokens = 1024,
+        maxNumTokens = 2048,
         cacheDir = ctx.cacheDir.path,
     ),
 ).also { it.initialize() }
