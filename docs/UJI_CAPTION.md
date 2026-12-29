@@ -30,6 +30,10 @@ Dihitung sejak ucapannya selesai dipotong. Suara dari berkas, berjalan sesuai wa
 | Terjemahan mulai tampil | sementara, lalu berubah-ubah | 0,4–0,9 detik |
 | Terjemahan lengkap | 4,7–6,7 detik | 0,6–1,8 detik |
 
+YouTube sungguhan, 20 ucapan berturut-turut, video berputar di depan: mulai tampil 1,0 detik dan lengkap 1,5 detik (median), 90% lengkap di bawah 2,8 detik. Lebih lambat dari uji berkas karena YouTube ikut memakai CPU.
+
+Mode Teks di manga Pixiv (HP yang sama): terjemahan pertama 0,95–1,3 detik untuk 5–11 balon, sebelumnya 3,1–3,5 detik.
+
 ## Yang masih salah
 
 - Satu ucapan bisa dibaca model yang keliru tepat saat bahasa videonya berganti.

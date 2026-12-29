@@ -1,6 +1,7 @@
 package io.github.nyaw216.autotranslate.caption
 
 import android.content.Context
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import com.google.mlkit.nl.languageid.LanguageIdentification
@@ -20,12 +21,14 @@ import io.github.nyaw216.autotranslate.terjemahCepat
 import io.github.nyaw216.autotranslate.tunggu
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.Executors
 
 /**
  * Dari suara sampai terjemahan: dipotong per ucapan, dibaca, lalu diterjemahkan sambil ditulis.
@@ -54,7 +57,11 @@ class AlurCaption(private val ctx: Context, private val tampil: (asli: String, j
 
     /** Berjalan sampai dibatalkan. Membaca memakai CPU dan menerjemahkan memakai GPU, jadi keduanya jalan bersamaan. */
     suspend fun jalan(saatSiap: () -> Unit) = coroutineScope {
-        launch(Dispatchers.Default) { baca(saatSiap) }
+        launch {
+            // Selagi video di depan, aplikasi ini di belakang dan kebagian CPU sisa. Prioritasnya menurun ke thread milik model.
+            Executors.newSingleThreadExecutor { Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY); it.run() }, "baca") }
+                .asCoroutineDispatcher().use { withContext(it) { baca(saatSiap) } }
+        }
         launch(Dispatchers.Default) { terjemahkan() }
     }
 
