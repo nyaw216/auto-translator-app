@@ -1,7 +1,6 @@
 package io.github.nyaw216.autotranslate
 
 import java.text.Normalizer
-import kotlin.math.abs
 import kotlin.math.max
 
 /** Terpisah per bahasa tujuan, supaya mengganti bahasa bolak-balik juga langsung. */
@@ -31,7 +30,7 @@ class Ingatan(private val maks: Int = 2_000) {
         val kunci = teks.map(::kunci)
         val persis = kunci.map { isi[it] }
         // Pengenal huruf kadang salah satu huruf. Itu dimaafkan hanya bila teks lain membuktikan ini halaman yang sama:
-        // di halaman lain, "I can" dan "I can't" memang dua kalimat berbeda.
+        // di halaman lain, "I can" dan "I can't" memang dua kalimat berbeda. Panjangnya pun harus sama, karena obrolan yang sama bisa memuat keduanya.
         val kenal = persis.filterNotNull().groupingBy { it.layar }.eachCount().filterValues { it >= 2 }.keys
         val calon = isi.entries.filter { it.value.layar in kenal && it.key !in kunci }.map { it.key to it.value }
         return persis.mapIndexed { i, p -> (p ?: calon.filter { mirip(kunci[i], it.first) }.minByOrNull { jarak(kunci[i], it.first) }?.second)?.jadi }
@@ -44,7 +43,7 @@ class Ingatan(private val maks: Int = 2_000) {
 
     private fun mirip(a: String, b: String): Boolean {
         val batas = max(a.length, b.length) / 6
-        return batas > 0 && abs(a.length - b.length) <= batas && a.filter(Char::isDigit) == b.filter(Char::isDigit) && jarak(a, b) <= batas
+        return batas > 0 && a.length == b.length && a.filter(Char::isDigit) == b.filter(Char::isDigit) && jarak(a, b) <= batas
     }
 
     private fun jarak(a: String, b: String): Int {

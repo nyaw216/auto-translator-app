@@ -21,6 +21,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.hypot
 
@@ -132,7 +133,7 @@ class BacaLayar(private val setelan: SharedPreferences, private val folderManga:
         px: IntArray, gambar: Bitmap, atasIsi: Int, tampil: List<Kotak>, ragu: List<Temuan>,
     ) {
         emit(Bacaan(emptyList(), adaTeks = tampil.isNotEmpty(), utamaSelesai = true))
-        val baru = manga.value!!.cariKecil(px, gambar.width, gambar.height).filter { t ->
+        val baru = withContext(Dispatchers.Default) { manga.value!!.cariKecil(px, gambar.width, gambar.height) }.filter { t ->
             ragu.none { menutupi(it.kotak, t.kotak) }
         }
         val calon = (ragu + baru).filter { t -> t.kotak.bawah > atasIsi && tampil.none { menutupi(it, t.kotak) } }

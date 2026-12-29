@@ -92,6 +92,7 @@ private data class Keadaan(
     val gelembung: Boolean = true,
     val bahasa: Set<String> = emptySet(),
     val gemma: Boolean = false,
+    val tujuan: Tujuan = Tujuan.INDONESIA,
 ) {
     val kurang get() = PAKET_AWAL.keys - bahasa
 }
@@ -134,6 +135,7 @@ class MainActivity : ComponentActivity() {
             gelembung = setelan().getBoolean(GELEMBUNG, true),
             bahasa = runCatching { PaketBahasa.terpasang() }.getOrDefault(emptySet()),
             gemma = Gemma.ada(this),
+            tujuan = tujuan,
         )
         if (keadaan!!.asisten && AsistenService.aktif == null) {
             delay(2_500) // Android biasanya menyusul sebentar setelah aplikasinya dibuka
@@ -223,9 +225,8 @@ class MainActivity : ComponentActivity() {
             Modifier.padding(top = 8.dp, bottom = 16.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        var ke by remember { mutableStateOf(tujuan) }
         Text("Terjemahkan ke")
-        PilihTujuan(ke, Modifier.padding(top = 8.dp, bottom = 16.dp)) { ke = it; tujuan = it }
+        PilihTujuan(k.tujuan, Modifier.padding(top = 8.dp, bottom = 16.dp)) { tujuan = it; keadaan = k.copy(tujuan = it) }
         HorizontalDivider()
         Row(Modifier.fillMaxWidth().clickable { startActivity(TeksActivity.niat(this@MainActivity)) }.heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Ketik atau tempel teks", Modifier.weight(1f))

@@ -68,6 +68,8 @@ class AsistenService : VoiceInteractionService() {
             (gelembung ?: Gelembung(this, ::panggil, { startActivity(IzinCaption.niat(this)) }, ::sembunyikan).also { gelembung = it; it.caption = CaptionService.menyala.value }).tampil()
         } else {
             gelembung?.lepas()
+            gelembung = null
+            ingatanLayar.values.forEach { it.kosongkan() }
         }
     }
 
@@ -84,12 +86,12 @@ class AsistenService : VoiceInteractionService() {
         // Sejak Android 17, gambar layar hanya diberikan bila aplikasi ini punya jendela yang terlihat saat meminta.
         // Jadi gelembungnya dibeningkan supaya tidak ikut terpotret, bukan disembunyikan.
         // SHOW_WITH_SCREENSHOT saja tidak menghasilkan gambar. Data asisten lainnya tidak dibaca.
-        gelembung?.beningkan { showSession(Bundle(), VoiceInteractionSession.SHOW_WITH_ASSIST or VoiceInteractionSession.SHOW_WITH_SCREENSHOT) }
+        val mulai = { showSession(Bundle(), VoiceInteractionSession.SHOW_WITH_ASSIST or VoiceInteractionSession.SHOW_WITH_SCREENSHOT) }
+        gelembung?.beningkan(mulai) ?: mulai() // tanpa gelembung, panggilannya dari layar utama yang jendelanya sendiri terlihat
         nanti.postDelayed({ segarkan() }, 2_000) // kalau sesinya batal muncul
     }
 
     private fun sembunyikan() {
-        ingatanLayar.values.forEach { it.kosongkan() }
         setelan().edit { putBoolean(GELEMBUNG, false) }
         segarkan()
         Toast.makeText(this, "Gelembung mati. Nyalakan lagi di ${getString(R.string.app_name)}.", Toast.LENGTH_LONG).show()

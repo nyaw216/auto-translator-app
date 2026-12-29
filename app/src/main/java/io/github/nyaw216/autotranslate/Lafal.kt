@@ -1,6 +1,7 @@
 package io.github.nyaw216.autotranslate
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.speech.tts.TextToSpeech
 import android.widget.Toast
 import java.util.Locale
@@ -20,17 +21,19 @@ class Lafal(private val ctx: Context) {
         val (teks, bahasa) = antre ?: return
         val m = mesin ?: return // sudah ditutup sebelum mesinnya siap
         val logat = Locale.forLanguageTag(bahasa)
-        if (!siap || m.setLanguage(logat) < TextToSpeech.LANG_AVAILABLE) {
+        // Hanya suara yang diolah di HP, supaya teksnya tidak dikirim ke internet.
+        val suara = if (!siap || m.setLanguage(logat) < TextToSpeech.LANG_AVAILABLE) null else (listOfNotNull(m.voice) + m.voices.orEmpty())
+            .firstOrNull { it.locale.language == logat.language && !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() }
+        if (suara == null) {
             tutup()
             Toast.makeText(ctx, "HP ini belum punya suara bahasa ${logat.getDisplayLanguage(Locale.forLanguageTag("id"))}.", Toast.LENGTH_LONG).show()
             return
         }
-        // Suara yang diolah di internet dihindari, supaya teksnya tetap di HP.
-        if (m.voice?.isNetworkConnectionRequired == true) m.voices.firstOrNull { !it.isNetworkConnectionRequired && it.locale.language == logat.language }?.let { m.voice = it }
+        m.voice = suara
+        // Bukan "media", supaya tidak ikut terbaca oleh caption yang sedang menyala.
+        m.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
         m.speak(teks.take(TextToSpeech.getMaxSpeechInputLength() - 1), TextToSpeech.QUEUE_FLUSH, null, "lafal")
     }
-
-    fun diam() { mesin?.stop() }
 
     fun tutup() { antre = null; mesin?.shutdown(); mesin = null; siap = false }
 }

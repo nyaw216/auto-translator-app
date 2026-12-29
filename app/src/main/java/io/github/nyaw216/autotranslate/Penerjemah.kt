@@ -100,7 +100,7 @@ object Gemma {
             val terkirim = mutableSetOf<Int>()
             fun kirim(keluaran: CharSequence, selesai: Boolean) = bacaNomor(keluaran.toString(), isi.size, selesai)
                 .forEach { (i, t) -> if (terkirim.add(i)) rapikanJawaban(t, isi[i])?.let { hasil(bagian[i], it) } }
-            kirim(jawab(e, aturanLayar(tujuan, dikenal.takeLast(8)), bungkusLayar(isi, tujuan)) { potongan, sejauhIni -> if ('\n' in potongan) kirim(sejauhIni, selesai = false) }, selesai = true)
+            kirim(jawab(e, aturanLayar(tujuan, sebatas(dikenal, 600)), bungkusLayar(isi, tujuan)) { potongan, sejauhIni -> if ('\n' in potongan) kirim(sejauhIni, selesai = false) }, selesai = true)
             if (terkirim.size < isi.size) Log.w(TAG, "gemma melewatkan ${isi.size - terkirim.size} dari ${isi.size} baris")
         }
     }
@@ -113,10 +113,10 @@ object Gemma {
         if (tujuan != tujuanObrolan) { obrolan?.close(); obrolan = null; ingatan.clear(); tujuanObrolan = tujuan }
         // Percakapan yang sama dipakai terus supaya jawabannya cepat dan nyambung, lalu diperbarui sebelum ingatannya penuh.
         if (terpakai > 2_600) { obrolan?.close(); obrolan = null }
-        val c = obrolan ?: e.createConversation(aturanCaption(tujuan, ingatan.toList())).also { obrolan = it; terpakai = 0 }
+        val c = obrolan ?: e.createConversation(aturanCaption(tujuan, ingatan.toList())).also { obrolan = it; terpakai = ingatan.sumOf { (a, b) -> kira(a) + kira(b) } }
         try {
             val jadi = buangSisaAksara(tulis(c, teks) { _, t -> sejauhIni(buangSisaAksara(t.toString())) })
-            terpakai += 10 + jadi.length / 3 + if (adaSisaAksara(teks)) teks.length else teks.length / 3
+            terpakai += 10 + kira(jadi) + kira(teks)
             ingatan += teks to jadi
             if (ingatan.size > 8) ingatan.removeFirst()
             jadi
@@ -126,6 +126,9 @@ object Gemma {
             throw e
         }
     }
+
+    /** Perkiraan jumlah token. Aksara Jepang, Mandarin, dan Korea sekitar satu token per huruf. */
+    private fun kira(t: String) = if (adaSisaAksara(t)) t.length else t.length / 3
 
     private suspend fun jawab(e: Engine, aturan: ConversationConfig, pesan: String, tiapPotong: suspend (String, CharSequence) -> Unit): String {
         obrolan?.close() // mesin ini hanya melayani satu percakapan

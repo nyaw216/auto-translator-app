@@ -24,6 +24,11 @@ class IngatanTest {
         assertEquals(listOf(null, null), ingatan.cari(listOf("I can't do that myself", "Who are you?")))
     }
 
+    @Test fun `ingkaran di obrolan yang sama bukan salah baca`() {
+        val ingatan = Ingatan().apply { mulai(); simpan("Group chat", "Obrolan grup"); simpan("Type a message", "Tulis pesan"); simpan("I can come", "Aku bisa datang") }
+        assertEquals(listOf("Obrolan grup", "Tulis pesan", null), ingatan.cari(listOf("Group chat", "Type a message", "I can't come")))
+    }
+
     @Test fun `angka yang berbeda bukan salah baca`() =
         assertEquals(listOf(arti[0], arti[1], null), terisi().cari(listOf(halaman[0], halaman[1], "11時に集合ね")))
 

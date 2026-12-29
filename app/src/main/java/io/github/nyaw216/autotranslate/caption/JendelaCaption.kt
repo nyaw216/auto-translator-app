@@ -60,6 +60,7 @@ class JendelaCaption(private val ctx: Context, berhenti: () -> Unit) {
 
         override fun performClick(): Boolean {
             super.performClick()
+            terapkan() // bahasanya bisa sudah diganti dari tempat lain
             kendali.visibility = if (kendali.visibility == View.VISIBLE) View.GONE else View.VISIBLE
             sesuaikan()
             return true

@@ -71,19 +71,22 @@ class TeksActivity : ComponentActivity() {
     private var ke by mutableStateOf(Tujuan.INDONESIA)
     private var status by mutableStateOf<String?>(null)
     private var kurang by mutableStateOf(emptySet<String>())
+    private var lengkap by mutableStateOf(false)
+    private var diblok: String? = null // hanya bila teksnya boleh diganti
     private var kerja: Job? = null
     private val lafal by lazy { Lafal(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val diblok = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)
-        asli = (diblok ?: intent.getCharSequenceExtra(Intent.EXTRA_TEXT) ?: "").toString().trim().take(MAKS)
+        val kiriman = (intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT) ?: intent.getCharSequenceExtra(Intent.EXTRA_TEXT) ?: "").toString()
+        // Teks yang terpotong tidak boleh diganti: sisanya akan ikut terhapus.
+        if (intent.action == Intent.ACTION_PROCESS_TEXT && !intent.getBooleanExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, false) && kiriman.length <= MAKS) diblok = kiriman
+        asli = kiriman.trim().take(MAKS)
         ke = tujuan
-        val bisaDiganti = diblok != null && !intent.getBooleanExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, false)
         Gemma.hangatkan(this)
         if (asli.isNotEmpty()) terjemahkan(ke)
-        setContent { Tema { Lembar(mengetik = asli.isEmpty(), bisaDiganti) } }
+        setContent { Tema { Lembar(mengetik = asli.isEmpty()) } }
     }
 
     override fun onStop() { super.onStop(); lafal.tutup() }
@@ -91,26 +94,32 @@ class TeksActivity : ComponentActivity() {
     private fun terjemahkan(tujuan: Tujuan, balikBilaSama: Boolean = true) {
         kerja?.cancel()
         kerja = lifecycleScope.launch {
-            jadi = ""; ke = tujuan; kurang = emptySet(); status = "Menerjemahkan…"
-            val baris = asli.lines().flatMap(::bagiKalimat)
-            val isi = baris.withIndex().filter { it.value.isNotBlank() }
+            jadi = ""; lengkap = false; ke = tujuan; kurang = emptySet(); status = "Menerjemahkan…"
+            val baris = asli.lines().map { bagiKalimat(it) }
+            val isi = baris.flatMapIndexed { i, potong -> potong.indices.filter { potong[it].isNotBlank() }.map { i to it } }
+            fun teks(p: Pair<Int, Int>) = baris[p.first][p.second]
             try {
-                val tebakan = LanguageIdentification.getClient().use { p -> isi.map { p.identifyLanguage(it.value).tunggu() } }
-                var kode = bahasaTiapBlok(isi.map { it.value }, tebakan, tujuan)
+                val tebakan = LanguageIdentification.getClient().use { p -> isi.map { p.identifyLanguage(teks(it)).tunggu() } }
+                var kode = bahasaTiapBlok(isi.map(::teks), tebakan, tujuan)
                 // Menulis dalam bahasa tujuannya sendiri berarti ingin diterjemahkan ke arah sebaliknya.
-                if (kode.all { it == null } && balikBilaSama) { ke = tujuan.lain; kode = bahasaTiapBlok(isi.map { it.value }, tebakan, ke) }
+                if (kode.all { it == null } && balikBilaSama) { ke = tujuan.lain; kode = bahasaTiapBlok(isi.map(::teks), tebakan, ke) }
                 bahasa = kode.firstNotNullOfOrNull { it } ?: ke.kode
-                val hasil = baris.toMutableList()
+                val hasil = baris.map { it.toMutableList() }
                 val kerjakan = isi.zip(kode).filter { it.second != null }
-                val teks = kerjakan.map { it.first.value }
-                fun isi(i: Int, t: String) { hasil[kerjakan[i].first.index] = t; jadi = hasil.joinToString("\n") }
-                if (teks.isEmpty()) jadi = asli
-                val belum = terjemahCepat(kerjakan.map { it.first.value to it.second!! }, ke, ::isi)
+                val terisi = mutableSetOf<Int>()
+                fun isi(i: Int, t: String) {
+                    val (b, k) = kerjakan[i].first
+                    hasil[b][k] = t; terisi += i
+                    jadi = hasil.joinToString("\n") { it.joinToString(" ") }
+                }
+                if (kerjakan.isEmpty()) jadi = asli
+                val belum = terjemahCepat(kerjakan.map { teks(it.first) to it.second!! }, ke, ::isi)
                 if (Gemma.ada(this@TeksActivity)) {
                     if (jadi.isNotEmpty()) status = "Memperhalus…"
-                    Gemma.terjemahkan(this@TeksActivity, teks, ke) { i, t -> runOnUiThread { isi(i, t) } }
+                    Gemma.terjemahkan(this@TeksActivity, kerjakan.map { teks(it.first) }, ke) { i, t -> runOnUiThread { isi(i, t) } }
                 } else kurang = belum
-                status = if (kurang.isEmpty()) null else "Bahasanya belum terpasang. Unduh lewat ${getString(R.string.app_name)}."
+                lengkap = terisi.size == kerjakan.size
+                status = if (lengkap) null else if (kurang.isEmpty()) "Sebagian belum bisa diterjemahkan." else "Bahasanya belum terpasang. Unduh lewat ${getString(R.string.app_name)}."
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -121,12 +130,13 @@ class TeksActivity : ComponentActivity() {
     }
 
     private fun ganti() {
-        setResult(RESULT_OK, Intent().putExtra(Intent.EXTRA_PROCESS_TEXT, jadi))
+        val semula = diblok!!
+        setResult(RESULT_OK, Intent().putExtra(Intent.EXTRA_PROCESS_TEXT, semula.takeWhile(Char::isWhitespace) + jadi + semula.takeLastWhile(Char::isWhitespace)))
         finish()
     }
 
     @Composable
-    private fun Lembar(mengetik: Boolean, bisaDiganti: Boolean) = Box(
+    private fun Lembar(mengetik: Boolean) = Box(
         Modifier.fillMaxSize().background(Color(0x66000000)).pointerInput(Unit) { detectTapGestures { finish() } }.safeDrawingPadding(),
         contentAlignment = Alignment.BottomCenter,
     ) {
@@ -164,7 +174,7 @@ class TeksActivity : ComponentActivity() {
                 TextButton({ lafal.ucapkan(jadi, ke.kode) }) { Text("Dengarkan") }
                 TextButton({ lafal.ucapkan(asli, bahasa) }) { Text("Dengarkan aslinya") }
             }
-            if (bisaDiganti && !berubah && status == null) Button(::ganti, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) { Text("Ganti teks aslinya", fontSize = 16.sp) }
+            if (diblok != null && lengkap && !berubah) Button(::ganti, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) { Text("Ganti teks aslinya", fontSize = 16.sp) }
         }
     }
 
@@ -177,7 +187,7 @@ class TeksActivity : ComponentActivity() {
 /** Paragraf panjang dipecah di akhir kalimat, supaya tidak ada yang melebihi sekali kerja model. */
 internal fun bagiKalimat(paragraf: String, maks: Int = 400): List<String> {
     val hasil = mutableListOf("")
-    for (k in paragraf.split(Regex("(?<=[.!?])\\s+|(?<=[。！？])"))) {
+    for (k in paragraf.split(Regex("(?<=[.!?])\\s+|(?<=[。！？])")).flatMap { if (it.isEmpty()) listOf(it) else it.chunked(maks) }) {
         val sambung = if (hasil.last().isEmpty() || hasil.last().last() in "。！？") hasil.last() + k else "${hasil.last()} $k"
         if (sambung.length <= maks || hasil.last().isEmpty()) hasil[hasil.lastIndex] = sambung else hasil += k
     }

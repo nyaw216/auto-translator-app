@@ -76,6 +76,12 @@ private val CONTOH_CAPTION_EN = listOf(
 fun bungkusLayar(teks: List<String>, tujuan: Tujuan) =
     "Translate the numbered lines between the markers into ${if (tujuan == Tujuan.INGGRIS) "English" else "Indonesian"}.\n<<<\n${nomori(teks)}\n>>>"
 
+/** Paling banyak delapan pasangan terakhir yang muat dalam [huruf], supaya paragraf panjang tidak menghabiskan ingatan model. */
+fun sebatas(dikenal: List<Pair<String, String>>, huruf: Int): List<Pair<String, String>> {
+    var sisa = huruf
+    return dikenal.takeLast(8).takeLastWhile { (a, b) -> sisa -= a.length + b.length; sisa >= 0 }
+}
+
 fun aturanLayar(tujuan: Tujuan, dikenal: List<Pair<String, String>> = emptyList()) = ConversationConfig(
     systemInstruction = Contents.of(if (tujuan == Tujuan.INGGRIS) ATURAN_LAYAR_EN else ATURAN_LAYAR),
     initialMessages = ((if (tujuan == Tujuan.INGGRIS) CONTOH_LAYAR_EN else CONTOH_LAYAR) + listOfNotNull(dikenal.takeIf { it.isNotEmpty() }?.unzip())).flatMap { (asal, jadi) -> listOf(Message.user(bungkusLayar(asal, tujuan)), Message.model(nomori(jadi))) },
