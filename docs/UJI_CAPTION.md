@@ -65,12 +65,25 @@ Gemma 4 E4B jauh lebih wajar dari E2B, dan Hy-MT3 1.8B ditolak karena kaku dan m
 
 Selisih antarversi P5 terlalu kecil untuk disebut pemenang mutlak. Yang dipilih tidak butuh jeda tambahan untuk menulis catatan. Contoh di instruksi tidak boleh memuat nama orang: nama "Mizuno" dari contoh sempat muncul di catatan video lain.
 
+## Di HP asli
+
+OPPO Find X9, Android 17, layar menyala. Waktu dihitung dari akhir kalimat yang diucapkan; angka kedua persentil ke-90.
+
+| Uji | Caption | Dilepas | Mulai tampil | Lengkap |
+| --- | --- | --- | --- | --- |
+| YouTube, podcast Jepang, 1 menit, versi akhir | 12 | 0,7 dtk | 1,6 / 4,0 dtk | 2,4 / 4,5 dtk |
+| Podcast Jepang dari berkas, 20 menit terus-menerus | 279 | 1,2 dtk | 2,5 / 5,0 dtk | 3,6 / 6,2 dtk |
+| Podcast film berbahasa Inggris, HP sudah panas | 34 | 1,2 dtk | 2,3 / 3,2 dtk | 3,2 / 5,2 dtk |
+| sama, sebelum model 4-bit dan tebakan | 23 | 1,9 dtk | 2,9 / 4,0 dtk | 3,8 / 5,9 dtk |
+
+Selama 20 menit itu tidak ada satu pun yang gagal dan kecepatannya tidak menurun, tetapi HP-nya hangat: suhu kulit 44,7 °C, baterai 39,7 °C, dan Android mulai mengurangi kecepatan (panas tingkat 2). Memorinya 5,4–6,2 GB. Kalimat Jepang yang panjang tanpa titik paling lambat, 4–5 detik; memotongnya lebih awal di anak kalimat sudah dicoba dan tidak menolong.
+
 ## Yang masih salah
 
 - Obrolan ramai yang saling memotong: kata salah dengar ikut diterjemahkan.
 - Ungkapan Inggris kadang harfiah, dan istilah olahraga kadang meleset (football Amerika → sepak bola).
 - Pelaku kalimat Jepang kadang tertukar karena subjeknya tidak diucapkan.
-- Bahasa di luar ar de el en es fr it ja ko nl pl pt vi zh tidak didukung.
+- Bahasa di luar ar de el en es fr it ja ko nl pl pt vi zh tidak didukung, termasuk Rusia.
 
 ## Berkas model
 

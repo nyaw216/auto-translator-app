@@ -75,7 +75,7 @@ MODE CAPTION  AudioPlaybackCapture → 16 kHz mono → simpan suara sejak kalima
 - Aplikasi Setelan menyembunyikan semua jendela melayang, termasuk gelembung.
 
 - Android mematikan izin "Gunakan screenshot" setiap kali asisten diganti. Panduan awal harus mengantar user menyalakannya, dan aplikasi memeriksanya setiap dibuka.
-- Mode Caption memakai sekitar 6,2 GB memori, hampir semuanya Gemma. Model dimuat saat modenya dipakai dan dilepas setelah menganggur.
+- Mode Caption memakai 5,4–6,2 GB memori, hampir semuanya Gemma. Model dimuat saat modenya dipakai dan dilepas setelah menganggur.
 
 ## 7. Data dan keamanan
 
@@ -89,7 +89,7 @@ MODE CAPTION  AudioPlaybackCapture → 16 kHz mono → simpan suara sejak kalima
 
 ## 8. Risiko terbesar dan cara mengujinya paling awal
 
-1. **Tiga model sekaligus membuat HP panas atau tertinggal.** Terjadi: sesudah beberapa menit HP mengurangi kecepatannya (panas tingkat 2) dan caption melambat 1–2 detik, tetapi tidak pernah berhenti. Peredamnya: pengenal suara 4-bit satu utas (tenaga CPU sepertiganya), membaca paling banyak sepertiga waktu.
+1. **Tiga model sekaligus membuat HP panas atau tertinggal.** Terjadi: sesudah beberapa menit HP hangat (kulit 44 °C) dan mengurangi kecepatannya, caption melambat ± 1 detik, tetapi 20 menit terus-menerus tidak ada yang gagal. Peredamnya: pengenal suara 4-bit satu utas (tenaga CPU sepertiganya), membaca paling banyak sepertiga waktu.
 2. **Gemma 4 E2B belum terbukti lebih baik untuk Indonesia.** Uji: 30 kalimat, dibandingkan buta dengan ML Kit dan Hy-MT2. Cadangan: mesin cloud.
 3. **ColorOS membatasi asisten pihak ketiga.** Uji: panggil dari gestur dan pastikan screenshot diterima. Hasil: gelembung cukup, MediaProjection tidak diperlukan. Menahan tombol daya di ColorOS membuka menu matikan, bukan asisten.
 4. **YouTube atau Chrome memberi audio senyap.** Uji: rekam 10 detik dari masing-masing dan ukur sinyalnya.
