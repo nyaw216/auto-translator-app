@@ -27,7 +27,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
-const val TUJUAN = TranslateLanguage.INDONESIAN
 const val MENGANGGUR_MS = 5 * 60_000L
 
 /** Lintasan cepat: paket bahasa ML Kit, sekitar 30 MB per bahasa. */
@@ -63,14 +62,14 @@ object Hangat {
 }
 
 /** Mengembalikan bahasa yang paketnya belum terpasang. */
-suspend fun terjemahCepat(teks: List<Pair<String, String>>, hasil: (Int, String) -> Unit): Set<String> {
+suspend fun terjemahCepat(teks: List<Pair<String, String>>, tujuan: Tujuan, hasil: (Int, String) -> Unit): Set<String> {
     val ada = PaketBahasa.terpasang()
     val belum = mutableSetOf<String>()
     for ((bahasa, isi) in teks.withIndex().groupBy { it.value.second }) {
         val kode = TranslateLanguage.fromLanguageTag(bahasa)
         if (kode == null) continue // tidak ada paketnya di ML Kit
-        if (kode !in ada || TUJUAN !in ada) { belum += bahasa; continue }
-        val pilihan = TranslatorOptions.Builder().setSourceLanguage(kode).setTargetLanguage(TUJUAN).build()
+        if (kode !in ada || tujuan.kode !in ada) { belum += bahasa; continue }
+        val pilihan = TranslatorOptions.Builder().setSourceLanguage(kode).setTargetLanguage(tujuan.kode).build()
         val penerjemah = Hangat.penerjemah(pilihan)
         for ((i, t) in isi) hasil(i, penerjemah.translate(t.first).tunggu())
     }
@@ -84,6 +83,7 @@ object Gemma {
     private var mesin: Engine? = null
     private var pelepas: Job? = null
     private var obrolan: Conversation? = null
+    private var tujuanObrolan = Tujuan.INDONESIA
     private var terpakai = 0 // perkiraan token percakapan caption
     private val ingatan = ArrayDeque<Pair<String, String>>()
 
@@ -94,13 +94,13 @@ object Gemma {
     }
 
     /** [dikenal] adalah teks di layar yang sama yang sudah ada artinya. [hasil] dipanggil per baris selagi model masih menulis. */
-    suspend fun terjemahkan(ctx: Context, teks: List<String>, dikenal: List<Pair<String, String>> = emptyList(), hasil: (Int, String) -> Unit) {
+    suspend fun terjemahkan(ctx: Context, teks: List<String>, tujuan: Tujuan, dikenal: List<Pair<String, String>> = emptyList(), hasil: (Int, String) -> Unit) {
         for (bagian in bagiHalaman(teks, maksHuruf = 700)) pakai(ctx) { e ->
             val isi = bagian.map { teks[it] }
             val terkirim = mutableSetOf<Int>()
             fun kirim(keluaran: CharSequence, selesai: Boolean) = bacaNomor(keluaran.toString(), isi.size, selesai)
                 .forEach { (i, t) -> if (terkirim.add(i)) rapikanJawaban(t)?.let { hasil(bagian[i], it) } }
-            kirim(jawab(e, aturanLayar(dikenal.takeLast(8)), bungkusLayar(isi)) { potongan, sejauhIni -> if ('\n' in potongan) kirim(sejauhIni, selesai = false) }, selesai = true)
+            kirim(jawab(e, aturanLayar(tujuan, dikenal.takeLast(8)), bungkusLayar(isi, tujuan)) { potongan, sejauhIni -> if ('\n' in potongan) kirim(sejauhIni, selesai = false) }, selesai = true)
             if (terkirim.size < isi.size) Log.w(TAG, "gemma melewatkan ${isi.size - terkirim.size} dari ${isi.size} baris")
         }
     }
@@ -109,10 +109,11 @@ object Gemma {
     suspend fun mulaiCaption(ctx: Context) { if (ada(ctx)) pakai(ctx) { obrolan?.close(); obrolan = null; ingatan.clear() } }
 
     /** Menerjemahkan potongan ucapan berikutnya. [sejauhIni] menerima seluruh tulisannya selagi model menulis. */
-    suspend fun sambung(ctx: Context, teks: String, sejauhIni: suspend (String) -> Unit): String = pakai(ctx) { e ->
+    suspend fun sambung(ctx: Context, teks: String, tujuan: Tujuan, sejauhIni: suspend (String) -> Unit): String = pakai(ctx) { e ->
+        if (tujuan != tujuanObrolan) { obrolan?.close(); obrolan = null; ingatan.clear(); tujuanObrolan = tujuan }
         // Percakapan yang sama dipakai terus supaya jawabannya cepat dan nyambung, lalu diperbarui sebelum ingatannya penuh.
         if (terpakai > 2_600) { obrolan?.close(); obrolan = null }
-        val c = obrolan ?: e.createConversation(aturanCaption(ingatan.toList())).also { obrolan = it; terpakai = 0 }
+        val c = obrolan ?: e.createConversation(aturanCaption(tujuan, ingatan.toList())).also { obrolan = it; terpakai = 0 }
         try {
             val jadi = buangSisaAksara(tulis(c, teks) { _, t -> sejauhIni(buangSisaAksara(t.toString())) })
             terpakai += 10 + jadi.length / 3 + if (adaSisaAksara(teks)) teks.length else teks.length / 3

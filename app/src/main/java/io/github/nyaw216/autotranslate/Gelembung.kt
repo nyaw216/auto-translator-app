@@ -47,7 +47,14 @@ class Gelembung(ctx: Context, ketuk: () -> Unit, tahan: () -> Unit, sembunyikan:
     }
 
     /** Tidak terlihat, tetapi jendelanya tetap ada. */
-    fun beningkan() { tombol.alpha = 0f }
+    /** [lalu] dipanggil setelah beningnya benar-benar sampai ke layar, atau paling lama 0,3 detik kemudian. */
+    fun beningkan(lalu: () -> Unit) {
+        val sekali = object : Runnable { var sudah = false; override fun run() { if (!sudah) { sudah = true; lalu() } } }
+        tombol.viewTreeObserver.registerFrameCommitCallback { tombol.postDelayed(sekali, 34) }
+        tombol.alpha = 0f
+        tombol.invalidate()
+        tombol.postDelayed(sekali, 300)
+    }
 
     fun sembunyi() { tombol.visibility = View.INVISIBLE }
 

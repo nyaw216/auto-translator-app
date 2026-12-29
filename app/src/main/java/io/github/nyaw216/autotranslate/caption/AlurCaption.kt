@@ -14,6 +14,7 @@ import io.github.nyaw216.autotranslate.TAG
 import io.github.nyaw216.autotranslate.baca.bahasaTiapBlok
 import io.github.nyaw216.autotranslate.folderModel
 import io.github.nyaw216.autotranslate.terjemahCepat
+import io.github.nyaw216.autotranslate.tujuan
 import io.github.nyaw216.autotranslate.tunggu
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -85,16 +86,21 @@ class AlurCaption(private val ctx: Context, private val tampil: (asli: String, j
                 // Yang menumpuk, misalnya selama Mode Teks dipakai, digabung menjadi satu permintaan. Yang terlalu lama dilewati.
                 val u = terbaru(generateSequence(pertama) { terbaca.tryReceive().getOrNull() }.toList()) { it.kalimat.teks.length }
                 teks = u.joinToString(" ") { it.kalimat.teks }
+                val tujuan = ctx.tujuan // bisa diganti selagi berjalan
                 val tebakan = penebak.identifyLanguage(teks).tunggu()
-                val bahasa = bahasaTiapBlok(listOf(teks), listOf(if (tebakan == "und" || teks.length < 12) bahasaTerakhir else tebakan)).single() ?: continue // sudah bahasa Indonesia
+                val bahasa = bahasaTiapBlok(listOf(teks), listOf(if (tebakan == "und" || teks.length < 12) bahasaTerakhir else tebakan), tujuan).single()
+                if (bahasa == null) { // sudah berbahasa tujuannya: cukup ditulis apa adanya, seperti CC biasa
+                    withContext(Dispatchers.Main) { tampil(teks, teks, true) }
+                    continue
+                }
                 bahasaTerakhir = bahasa
                 var awalMs = 0L
                 withContext(Dispatchers.Main) { tampil(teks, "", false) }
-                val jadi = if (Gemma.ada(ctx)) Gemma.sambung(ctx, teks) { t ->
+                val jadi = if (Gemma.ada(ctx)) Gemma.sambung(ctx, teks, tujuan) { t ->
                     if (awalMs == 0L) awalMs = SystemClock.elapsedRealtime()
                     sejauhIni = t
                     withContext(Dispatchers.Main) { tampil(teks, t, false) }
-                } else withContext(Dispatchers.Main) { var h = ""; terjemahCepat(listOf(teks to bahasa)) { _, t -> h = t }; h }
+                } else withContext(Dispatchers.Main) { var h = ""; terjemahCepat(listOf(teks to bahasa), tujuan) { _, t -> h = t }; h }
                 withContext(Dispatchers.Main) { tampil(teks, jadi, true) }
                 // Hanya waktu. Isi ucapan tidak pernah masuk log.
                 val kini = SystemClock.elapsedRealtime()

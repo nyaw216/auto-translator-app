@@ -2,8 +2,21 @@ package io.github.nyaw216.autotranslate
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 
 fun Context.setelan(): SharedPreferences = getSharedPreferences("setelan", Context.MODE_PRIVATE)
 
 /** Gelembung dinyalakan user. Bawaannya menyala. */
 const val GELEMBUNG = "gelembung"
+
+/** Bahasa hasil terjemahan. [sendiri] adalah bahasa yang dibiarkan apa adanya. */
+enum class Tujuan(val kode: String, val nama: String, val sendiri: Set<String>) {
+    INDONESIA("id", "Indonesia", setOf("id", "ms")),
+    INGGRIS("en", "Inggris", setOf("en")),
+}
+
+const val TUJUAN = "tujuan"
+
+var Context.tujuan: Tujuan
+    get() = Tujuan.entries.firstOrNull { it.kode == setelan().getString(TUJUAN, null) } ?: Tujuan.INDONESIA
+    set(t) = setelan().edit { putString(TUJUAN, t.kode) }

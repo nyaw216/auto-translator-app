@@ -271,7 +271,7 @@ class LayarTerjemahan(ctx: Context, private val tutup: () -> Unit) : FrameLayout
         val huruf = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = t.warna.tinta
             typeface = if (bubble) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
-            textLocale = Locale.forLanguageTag("id")
+            textLocale = Locale.forLanguageTag(context.tujuan.kode)
         }
         // Teks satu baris melebar ke kanan dulu; ke kiri hanya bila kanannya tidak cukup.
         var ukuran = besar

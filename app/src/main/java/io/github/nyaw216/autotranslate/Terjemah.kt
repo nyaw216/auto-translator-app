@@ -30,13 +30,20 @@ private val CONTOH_LAYAR = listOf(
         listOf("Masuk", "Perubahan Anda belum disimpan.", "5 tips agar tidur lebih nyenyak", "Jam bukanya pukul 10 pagi sampai 8 malam."),
 )
 
-/** Pembatas ini membuat model menerjemahkan perintah yang ada di layar, bukan menurutinya. */
-fun bungkusLayar(teks: List<String>) =
-    "Translate the numbered lines between the markers into Indonesian.\n<<<\n${nomori(teks)}\n>>>"
+// <EN>
+private const val ATURAN_LAYAR_EN = "You translate comics and apps into natural English. Answer every number once: [number] translation."
+private val CONTOH_LAYAR_EN = listOf(listOf("遅いよ、どこ行ってたの", "営業時間は午前10時から午後8時までです。") to listOf("You're late. Where were you?", "Open from 10 a.m. to 8 p.m."))
+private const val ATURAN_CAPTION_EN = "You are a professional subtitle translator into natural English. Reply with one subtitle line only."
+private val CONTOH_CAPTION_EN = listOf("えー、そうなの?全然見えないけど。" to "Really? You'd never know.")
+// </EN>
 
-fun aturanLayar(dikenal: List<Pair<String, String>> = emptyList()) = ConversationConfig(
-    systemInstruction = Contents.of(ATURAN_LAYAR),
-    initialMessages = (CONTOH_LAYAR + listOfNotNull(dikenal.takeIf { it.isNotEmpty() }?.unzip())).flatMap { (asal, jadi) -> listOf(Message.user(bungkusLayar(asal)), Message.model(nomori(jadi))) },
+/** Pembatas ini membuat model menerjemahkan perintah yang ada di layar, bukan menurutinya. */
+fun bungkusLayar(teks: List<String>, tujuan: Tujuan) =
+    "Translate the numbered lines between the markers into ${if (tujuan == Tujuan.INGGRIS) "English" else "Indonesian"}.\n<<<\n${nomori(teks)}\n>>>"
+
+fun aturanLayar(tujuan: Tujuan, dikenal: List<Pair<String, String>> = emptyList()) = ConversationConfig(
+    systemInstruction = Contents.of(if (tujuan == Tujuan.INGGRIS) ATURAN_LAYAR_EN else ATURAN_LAYAR),
+    initialMessages = ((if (tujuan == Tujuan.INGGRIS) CONTOH_LAYAR_EN else CONTOH_LAYAR) + listOfNotNull(dikenal.takeIf { it.isNotEmpty() }?.unzip())).flatMap { (asal, jadi) -> listOf(Message.user(bungkusLayar(asal, tujuan)), Message.model(nomori(jadi))) },
     samplerConfig = tetap(),
 )
 
@@ -66,9 +73,9 @@ private val CONTOH_CAPTION = listOf(
 )
 
 /** Satu percakapan dipakai sepanjang video. [lalu] adalah ucapan terakhir dari percakapan sebelumnya. */
-fun aturanCaption(lalu: List<Pair<String, String>>) = ConversationConfig(
-    systemInstruction = Contents.of(ATURAN_CAPTION),
-    initialMessages = (CONTOH_CAPTION + lalu).flatMap { (asal, jadi) -> listOf(Message.user(asal), Message.model(jadi)) },
+fun aturanCaption(tujuan: Tujuan, lalu: List<Pair<String, String>>) = ConversationConfig(
+    systemInstruction = Contents.of(if (tujuan == Tujuan.INGGRIS) ATURAN_CAPTION_EN else ATURAN_CAPTION),
+    initialMessages = ((if (tujuan == Tujuan.INGGRIS) CONTOH_CAPTION_EN else CONTOH_CAPTION) + lalu).flatMap { (asal, jadi) -> listOf(Message.user(asal), Message.model(jadi)) },
     samplerConfig = tetap(),
 )
 

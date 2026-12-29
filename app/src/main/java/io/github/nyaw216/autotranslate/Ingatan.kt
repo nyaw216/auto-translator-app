@@ -4,7 +4,8 @@ import java.text.Normalizer
 import kotlin.math.abs
 import kotlin.math.max
 
-val ingatanLayar = Ingatan()
+/** Terpisah per bahasa tujuan, supaya mengganti bahasa bolak-balik juga langsung. */
+val ingatanLayar = Tujuan.entries.associateWith { Ingatan() }
 
 /**
  * Terjemahan yang sudah pernah tampil, per balon atau baris, supaya bolak-balik halaman artinya tidak berubah.

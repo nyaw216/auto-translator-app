@@ -12,6 +12,7 @@ import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import io.github.nyaw216.autotranslate.TAG
+import io.github.nyaw216.autotranslate.Tujuan
 import io.github.nyaw216.autotranslate.tunggu
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -27,7 +28,7 @@ import kotlin.math.hypot
 data class Potong(val blok: BlokTeks, val bahasa: String, val jadi: String? = null)
 
 /**
- * [adaTeks] membedakan layar tanpa teks dari layar yang teksnya sudah berbahasa Indonesia.
+ * [adaTeks] membedakan layar tanpa teks dari layar yang teksnya sudah berbahasa tujuan.
  * [utamaSelesai] menandai dialog sudah lengkap; yang datang sesudahnya teks kecil susulan.
  */
 data class Bacaan(val potong: List<Potong>, val adaTeks: Boolean, val utamaSelesai: Boolean = false)
@@ -40,6 +41,7 @@ class BacaLayar(private val setelan: SharedPreferences, private val folderManga:
         "ko" to lazy { TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build()) },
         "zh" to lazy { TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build()) },
     )
+    private var tujuan = Tujuan.INDONESIA
     private val penebak = lazy { LanguageIdentification.getClient() }
     private val manga = lazy {
         folderManga.takeIf { it.exists() }?.let { f -> runCatching { BacaManga(f) }.onFailure { Log.e(TAG, "model manga gagal dimuat", it) }.getOrNull() }
@@ -50,7 +52,8 @@ class BacaLayar(private val setelan: SharedPreferences, private val folderManga:
      * dipakai didahulukan, dan sisanya hanya dicoba bila layar itu ternyata bukan beraksara tersebut.
      * [px] adalah piksel [gambar], [atasIsi] batas bawah bilah status.
      */
-    fun baca(gambar: Bitmap, px: IntArray, atasIsi: Int): Flow<Bacaan> = flow {
+    fun baca(gambar: Bitmap, px: IntArray, atasIsi: Int, tujuan: Tujuan): Flow<Bacaan> = flow {
+        this@BacaLayar.tujuan = tujuan
         coroutineScope {
             val komik = async(Dispatchers.Default) {
                 manga.value?.cari(px, gambar.width, gambar.height)?.filter { it.kotak.bawah > atasIsi }.orEmpty()
@@ -72,7 +75,7 @@ class BacaLayar(private val setelan: SharedPreferences, private val folderManga:
                 val baru = ambil.filter { p -> sudah.none { menutupi(it, p.kotak) } }
                 sudah += baru.map { it.kotak }
                 val terbaca = beriBahasa(gabungKeBalon(gabung(baru, balon), balon))
-                val potong = if (khas.isEmpty()) terbaca else terbaca.mapNotNull { siap(it.blok, it.bahasa) }
+                val potong = if (khas.isEmpty()) terbaca else terbaca.mapNotNull { siap(it.blok, it.bahasa, tujuan) }
                 tampil += potong.map { it.blok.kotak }
                 emit(Bacaan(potong, sudah.isNotEmpty()))
                 if (milikSendiri) {
@@ -115,7 +118,7 @@ class BacaLayar(private val setelan: SharedPreferences, private val folderManga:
                 b?.let {
                     // Catatan mendatar disusun sebagai satu baris, bukan diisikan seperti balon.
                     val baris = if (it.wadah == null && it.kotak.lebar > 2.5 * it.kotak.tinggi) it.kotak.tinggi else 0
-                    siap(it.copy(teks = it.teks.replace(TITIK, "…"), tinggiBaris = baris), "ja")
+                    siap(it.copy(teks = it.teks.replace(TITIK, "…"), tinggiBaris = baris), "ja", tujuan)
                 }
             }
             tampil += potong.map { it.blok.kotak }
@@ -150,7 +153,7 @@ class BacaLayar(private val setelan: SharedPreferences, private val folderManga:
     private suspend fun beriBahasa(p: List<Pair<Paragraf, Kotak?>>): List<Potong> {
         val layak = p.filter { perluDiterjemahkan(it.first.teks) }
         val teks = layak.map { rapikanPindaian(it.first.teks.replace(SAMPAH_CATATAN, "")) }
-        val bahasa = bahasaTiapBlok(teks, teks.map { penebak.value.identifyLanguage(it).tunggu() })
+        val bahasa = bahasaTiapBlok(teks, teks.map { penebak.value.identifyLanguage(it).tunggu() }, tujuan)
         return layak.indices.mapNotNull { i ->
             val (isi, wadah) = layak[i]
             bahasa[i]?.let { Potong(BlokTeks(isi.kotak, teks[i], wadah, if (isi.tegak) 0 else isi.baris.map { b -> b.huruf }.average().toInt()), it) }

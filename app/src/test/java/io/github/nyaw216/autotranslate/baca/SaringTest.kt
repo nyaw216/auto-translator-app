@@ -1,5 +1,6 @@
 package io.github.nyaw216.autotranslate.baca
 
+import io.github.nyaw216.autotranslate.Tujuan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -52,6 +53,9 @@ class SaringTest {
 
     @Test fun `teks pendek yang tak dikenali mengikuti bahasa halamannya`() =
         assertEquals(listOf("en", "en"), bahasaTiapBlok(listOf("Menu", "In this lecture we will discuss gradient descent"), listOf("und", "en")))
+
+    @Test fun `tujuan Inggris membiarkan teks Inggris dan menerjemahkan yang Indonesia`() =
+        assertEquals(listOf(null, "id", "ja"), bahasaTiapBlok(listOf("In this lecture we will discuss gradient descent", "Hari ini kita akan membahas optimisasi", "待てよ!"), listOf("en", "id", "und"), Tujuan.INGGRIS))
 
     @Test fun `aksara mengalahkan tebakan bahasa, dan kanji mengikuti ada tidaknya kana di halaman`() {
         assertEquals(listOf("ja", "ja"), bahasaTiapBlok(listOf("待てよ!", "次日"), listOf("und", "zh")))

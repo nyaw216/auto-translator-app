@@ -1,5 +1,6 @@
 package io.github.nyaw216.autotranslate.baca
 
+import io.github.nyaw216.autotranslate.Tujuan
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -75,9 +76,9 @@ fun khasManga(temuan: List<Temuan>, baris: List<Baris>): List<Temuan> {
  * Teks komik yang siap diterjemahkan. Bunyi di luar balon dijawab kamus ([Potong.jadi]); bunyi yang tak dikenal
  * menghasilkan null, karena terjemahan mesinnya ngawur dan hanya menutupi gambar.
  */
-fun siap(blok: BlokTeks, bahasa: String): Potong? {
+fun siap(blok: BlokTeks, bahasa: String, tujuan: Tujuan = Tujuan.INDONESIA): Potong? {
     if (blok.wadah != null) return Potong(blok, bahasa)
-    (onomatope(blok.teks) ?: papan(blok.teks))?.let { return Potong(blok, bahasa, it) }
+    (onomatope(blok.teks) ?: papan(blok.teks))?.let { return Potong(blok, bahasa, it.menurut(tujuan)) }
     val pendek = blok.teks.length <= 6 && blok.teks.none { it.han() || it in 'Ａ'..'ｚ' }
     return Potong(blok, bahasa).takeUnless { pendek && (miripBunyi(blok.teks) || blok.teks.count { it.kana() } <= 2) }
 }
@@ -145,8 +146,8 @@ private val TERPENGGAL = Regex("([A-Za-z]{2,})- ([A-Za-z]{2,})")
 private val AWAL_KALIMAT = Regex("(^[^a-z0-9]*|[.!?…]+[\"')\\]]* +)([a-z])")
 private val AKSARA_TIMUR = Regex("[\\u3040-\\u30ff\\u3400-\\u9fff\\uac00-\\ud7a3]")
 
-/** Kode bahasa tiap teks, atau null bila tidak perlu diterjemahkan karena sudah berbahasa Indonesia. */
-fun bahasaTiapBlok(teks: List<String>, tebakan: List<String>): List<String?> {
+/** Kode bahasa tiap teks, atau null bila tidak perlu diterjemahkan karena sudah berbahasa tujuannya. */
+fun bahasaTiapBlok(teks: List<String>, tebakan: List<String>, tujuan: Tujuan = Tujuan.INDONESIA): List<String?> {
     val han = if (teks.any { t -> t.any { it.kana() } }) "ja" else "zh"
     val utama = teks.indices.filter { tebakan[it] != "und" && !teks[it].any { h -> h.kana() || h.han() || h.hangul() } }
         .groupBy { tebakan[it] }.maxByOrNull { (_, i) -> i.sumOf { teks[it].length } }?.key ?: "en"
@@ -156,15 +157,14 @@ fun bahasaTiapBlok(teks: List<String>, tebakan: List<String>): List<String?> {
             t.any { it.hangul() } -> "ko"
             t.any { it.kana() } -> "ja"
             t.any { it.han() } -> han
-            dugaan in SENDIRI -> null
-            // Tebakan untuk kata pendek sering salah: di halaman Indonesia hanya kalimat asing yang diambil.
-            utama in SENDIRI && t.length < 20 -> null
+            dugaan in tujuan.sendiri -> null
+            // Tebakan untuk kata pendek sering salah: di halaman berbahasa tujuan hanya kalimat asing yang diambil.
+            utama in tujuan.sendiri && t.length < 20 -> null
             else -> dugaan
         }
     }
 }
 
-private val SENDIRI = setOf("id", "ms")
 private val ALAMAT = Regex("(?i)(https?://|www\\.)\\S+|[\\w-]+(\\.[\\w-]+)*\\.[a-z]{2,}(/\\S*)?|[@#]\\S+|\\S+@\\S+")
 
 private fun Char.kana() = this in '\u3041'..'\u30fa'

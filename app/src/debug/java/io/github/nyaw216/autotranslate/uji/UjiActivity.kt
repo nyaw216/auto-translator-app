@@ -33,6 +33,7 @@ import io.github.nyaw216.autotranslate.TAG
 import io.github.nyaw216.autotranslate.aturanCaption
 import io.github.nyaw216.autotranslate.aturanLayar
 import io.github.nyaw216.autotranslate.bungkusLayar
+import io.github.nyaw216.autotranslate.tujuan
 import io.github.nyaw216.autotranslate.folderModel
 import io.github.nyaw216.autotranslate.muatGemma
 import io.github.nyaw216.autotranslate.caption.AlurCaption
@@ -160,11 +161,11 @@ class UjiActivity : ComponentActivity() {
 
     /** @return terjemahan, ms ke potongan pertama, ms total */
     private fun gemma(e: Engine, teks: String): Triple<String, Long, Long> = runBlocking {
-        e.createConversation(aturanLayar()).use { c ->
+        e.createConversation(aturanLayar(tujuan)).use { c ->
             val t0 = SystemClock.elapsedRealtime()
             var pertama = 0L
             val sb = StringBuilder()
-            c.sendMessageStream(bungkusLayar(listOf(teks))).collect {
+            c.sendMessageStream(bungkusLayar(listOf(teks), tujuan)).collect {
                 if (pertama == 0L) pertama = SystemClock.elapsedRealtime() - t0
                 sb.append(it)
             }
@@ -181,7 +182,7 @@ class UjiActivity : ComponentActivity() {
             val (e, muat) = ms { muatGemma(this@UjiActivity, gpu = true, f, tebak) }
             val pertama = mutableListOf<Long>(); val total = mutableListOf<Long>(); var huruf = 0
             e.use { mesin ->
-                mesin.createConversation(aturanCaption(emptyList())).use { c ->
+                mesin.createConversation(aturanCaption(tujuan, emptyList())).use { c ->
                     for (s in soal) {
                         val t0 = SystemClock.elapsedRealtime(); var satu = 0L; val sb = StringBuilder()
                         c.sendMessageStream(s).collect { if (satu == 0L) satu = SystemClock.elapsedRealtime() - t0; sb.append(it) }

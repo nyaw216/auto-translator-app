@@ -82,15 +82,14 @@ class AsistenService : VoiceInteractionService() {
         mulaiMs = SystemClock.elapsedRealtime()
         nanti.removeCallbacksAndMessages(null)
         // Sejak Android 17, gambar layar hanya diberikan bila aplikasi ini punya jendela yang terlihat saat meminta.
-        // Jadi gelembungnya dibeningkan supaya tidak ikut terpotret, bukan disembunyikan. Tunggunya dua bingkai.
-        gelembung?.beningkan()
+        // Jadi gelembungnya dibeningkan supaya tidak ikut terpotret, bukan disembunyikan.
         // SHOW_WITH_SCREENSHOT saja tidak menghasilkan gambar. Data asisten lainnya tidak dibaca.
-        nanti.postDelayed({ showSession(Bundle(), VoiceInteractionSession.SHOW_WITH_ASSIST or VoiceInteractionSession.SHOW_WITH_SCREENSHOT) }, 50)
+        gelembung?.beningkan { showSession(Bundle(), VoiceInteractionSession.SHOW_WITH_ASSIST or VoiceInteractionSession.SHOW_WITH_SCREENSHOT) }
         nanti.postDelayed({ segarkan() }, 2_000) // kalau sesinya batal muncul
     }
 
     private fun sembunyikan() {
-        ingatanLayar.kosongkan()
+        ingatanLayar.values.forEach { it.kosongkan() }
         setelan().edit { putBoolean(GELEMBUNG, false) }
         segarkan()
         Toast.makeText(this, "Gelembung mati. Nyalakan lagi di ${getString(R.string.app_name)}.", Toast.LENGTH_LONG).show()
@@ -187,13 +186,15 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
         val atasIsi = window.window!!.windowManager.currentWindowMetrics.windowInsets
             .getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top
         val adaGemma = Gemma.ada(context)
+        val tujuan = context.tujuan
+        val ingatan = ingatanLayar.getValue(tujuan)
         val belumAda = mutableSetOf<String>()
         val final = mutableSetOf<Int>()
         val terisi = mutableSetOf<Int>()
         var adaTeks = false
         val antre = mutableListOf<Pair<Int, Potong>>() // menunggu Gemma
         val dikenal = mutableListOf<Pair<String, String>>()
-        ingatanLayar.mulai()
+        ingatan.mulai()
         var halus: Job? = null
         var jumlah = 0
 
@@ -222,13 +223,13 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
                 val sebelum = halus
                 halus = launch {
                     sebelum?.join()
-                    haluskan(lot.map { it.second }, dikenal.toList()) { i, t ->
-                        ingatanLayar.simpan(lot[i].second.blok.teks, t)
+                    haluskan(lot.map { it.second }, tujuan, dikenal.toList()) { i, t ->
+                        ingatan.simpan(lot[i].second.blok.teks, t)
                         lingkup.launch { isi(lot[i].first, t, akurat = true) }
                     }
                 }
             }
-            pembaca.baca(gambar, px, atasIsi).collect { b ->
+            pembaca.baca(gambar, px, atasIsi, tujuan).collect { b ->
                 adaTeks = adaTeks || b.adaTeks
                 // Dialog sudah lengkap: Gemma tidak perlu menunggu teks kecil susulan.
                 if (b.utamaSelesai) perhalus()
@@ -241,12 +242,12 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
                 // Tiruan bunyi sudah dijawab kamus.
                 val (siap, sisa) = b.potong.withIndex().partition { it.value.jadi != null }
                 siap.forEach { isi(awal + it.index, it.value.jadi!!, akurat = true) }
-                val ingat = ingatanLayar.cari(sisa.map { it.value.blok.teks })
+                val ingat = ingatan.cari(sisa.map { it.value.blok.teks })
                 val model = sisa.filterIndexed { i, p ->
                     ingat[i]?.also { isi(awal + p.index, it, akurat = true); dikenal += p.value.blok.teks to it } == null
                 }
                 if (model.isEmpty()) return@collect
-                launch { belumAda += terjemahCepat(model.map { it.value.blok.teks to it.value.bahasa }) { i, t -> isi(awal + model[i].index, t, akurat = false) } }
+                launch { belumAda += terjemahCepat(model.map { it.value.blok.teks to it.value.bahasa }, tujuan) { i, t -> isi(awal + model[i].index, t, akurat = false) } }
                 antre += model.map { awal + it.index to it.value }
             }
             // Gemma menunggu dialognya terbaca semua: kalimat di satu halaman saling menjelaskan.
@@ -260,7 +261,7 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
             belumAda.isNotEmpty() && final.size < jumlah -> tawarkanPaket(belumAda, asli)
             terisi.isNotEmpty() -> Unit
             jumlah > 0 -> error("tidak ada satu pun yang diterjemahkan")
-            adaTeks -> layar.pesan("Tidak ada bahasa asing", "Teks di layar ini sudah berbahasa Indonesia.")
+            adaTeks -> layar.pesan("Tidak ada bahasa asing", "Teks di layar ini sudah berbahasa ${tujuan.nama}.")
             else -> layar.pesan("Tidak ada teks di layar ini", "Gulir ke bagian yang ada tulisannya, lalu ketuk gelembungnya lagi.")
         }
     }
@@ -274,8 +275,8 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
     }
 
     /** Gemma gagal bukan akhir segalanya: terjemahan cepatnya sudah tampil. */
-    private suspend fun haluskan(potong: List<Potong>, dikenal: List<Pair<String, String>>, hasil: (Int, String) -> Unit) = try {
-        Gemma.terjemahkan(context, potong.map { it.blok.teks }, dikenal, hasil)
+    private suspend fun haluskan(potong: List<Potong>, tujuan: Tujuan, dikenal: List<Pair<String, String>>, hasil: (Int, String) -> Unit) = try {
+        Gemma.terjemahkan(context, potong.map { it.blok.teks }, tujuan, dikenal, hasil)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -289,7 +290,7 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
             layar.pesan("Mengunduh bahasa $nama…", "Terjemahannya muncul begitu selesai.")
             kerja = lingkup.launch {
                 try {
-                    (bahasa + TUJUAN).forEach { PaketBahasa.unduh(it) }
+                    (bahasa + context.tujuan.kode).forEach { PaketBahasa.unduh(it) }
                     layar.kosongkan()
                     terjemahkan(asli)
                 } catch (e: CancellationException) {

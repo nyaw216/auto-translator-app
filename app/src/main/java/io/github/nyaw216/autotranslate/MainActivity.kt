@@ -144,7 +144,7 @@ class MainActivity : ComponentActivity() {
         Langkah(
             "Unduh bahasa",
             if (gagal) "Unduhan terputus. Periksa internet, lalu coba lagi."
-            else k.kurang.filter { it != TUJUAN }.joinToString { PAKET_AWAL.getValue(it) } + ". Sekitar ${30 * k.kurang.size} MB.",
+            else k.kurang.filter { it != "id" }.joinToString { PAKET_AWAL.getValue(it) } + ". Sekitar ${30 * k.kurang.size} MB.",
             "Unduh bahasa", k.kurang.isEmpty(), ::unduh,
         ),
     )
@@ -231,7 +231,7 @@ class MainActivity : ComponentActivity() {
             }
             HorizontalDivider()
         }
-        BarisInfo("Bahasa tanpa internet", k.bahasa.filter { it != TUJUAN }.map { PAKET_AWAL[it] ?: it }.sorted().joinToString())
+        BarisInfo("Bahasa tanpa internet", k.bahasa.filter { it != "id" }.map { PAKET_AWAL[it] ?: it }.sorted().joinToString())
         HorizontalDivider()
         BarisInfo("Terjemahan AI di HP", if (k.gemma) "Aktif" else "Belum terpasang")
     }
