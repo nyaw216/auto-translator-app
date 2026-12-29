@@ -105,6 +105,7 @@ class JendelaCaption(private val ctx: Context, berhenti: () -> Unit) {
         val b = wm.currentWindowMetrics.bounds
         posisi.width = min(b.width() - px(24), px(600))
         posisi.y = (tinggi * b.height()).toInt()
+        susunKendali()
         if (terpasang) wm.updateViewLayout(isi, posisi)
     }
 
@@ -176,9 +177,18 @@ class JendelaCaption(private val ctx: Context, berhenti: () -> Unit) {
     private fun terapkan() {
         kini.textSize = HURUF[ukuran]
         asli.textSize = HURUF[ukuran] * 0.8f
-        tombolAsli.text = if (denganAsli) "Tanpa teks asli" else "Teks asli"
+        tombolAsli.text = if (denganAsli) "Teks asli ✓" else "Teks asli"
+        tombolAsli.contentDescription = if (denganAsli) "Sembunyikan teks asli" else "Tampilkan teks asli"
         tombolTujuan.text = "Ke ${ctx.tujuan.lain.nama}"
         if (!denganAsli) asli.visibility = View.GONE
+        susunKendali()
+    }
+
+    /** Di layar sempit atau huruf besar, tombolnya ditumpuk supaya tidak ada yang terpotong. */
+    private fun susunKendali() {
+        kendali.orientation = LinearLayout.HORIZONTAL
+        kendali.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        if (kendali.measuredWidth > posisi.width) kendali.orientation = LinearLayout.VERTICAL
     }
 
     private fun px(n: Int) = (n * dp).toInt()
@@ -195,7 +205,7 @@ class JendelaCaption(private val ctx: Context, berhenti: () -> Unit) {
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         gravity = Gravity.CENTER
         minHeight = px(48)
-        setPadding(px(14), 0, px(14), 0)
+        setPadding(px(12), 0, px(12), 0)
         setOnClickListener { aksi() }
     }
 
