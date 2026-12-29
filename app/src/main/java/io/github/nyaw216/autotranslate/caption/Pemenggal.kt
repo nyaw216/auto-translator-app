@@ -50,7 +50,8 @@ class Pemenggal {
             if (n > bingkai(0.5f)) buang(n - bingkai(0.3f))
             return false
         }
-        return n - dibaca >= bingkai(jarak) || tahap(diam(n, akhir)) > if (akhir == akhirDibaca) tahapDibaca else 0
+        // Selagi orangnya terus bicara, potongan yang terlalu pendek belum layak dibaca: hanya memanaskan HP.
+        return n >= bingkai(3f) && n - dibaca >= bingkai(jarak) || tahap(diam(n, akhir)) > if (akhir == akhirDibaca) tahapDibaca else 0
     }
 
     @Synchronized fun potret(): Potret? {

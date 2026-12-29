@@ -18,11 +18,11 @@ import kotlin.math.sqrt
  * Cohere Transcribe 2.0 nano: 14 bahasa yang dikenalinya sendiri, bertanda baca, dan gumamannya sudah dibuang.
  * @param folder berisi encoder.int8.onnx, decoder.int8.onnx (dari scripts/dekoder_cohere.py), dan tokens.txt
  */
-class PembacaSuara(private val folder: File, utasSandi: Int = 4, utasUrai: Int = 4, berputar: Boolean = true) : AutoCloseable {
+class PembacaSuara(private val folder: File, utasSandi: Int = 3, utasUrai: Int = 1) : AutoCloseable {
     private val env = OrtEnvironment.getEnvironment()
-    private val berputar = if (berputar) "1" else "0"
+    // Di Dimensity 9500, 3 dan 1 utas menghemat 43% tenaga CPU dibanding 4 dan 4, dengan tambahan 0,13 detik per bacaan.
     private fun muat(nama: String, utas: Int): OrtSession =
-        OrtSession.SessionOptions().use { it.setIntraOpNumThreads(utas); it.addConfigEntry("session.intra_op.allow_spinning", this.berputar); env.createSession(File(folder, nama).path, it) }
+        OrtSession.SessionOptions().use { it.setIntraOpNumThreads(utas); env.createSession(File(folder, nama).path, it) }
     private val pengode = muat("encoder.int8.onnx", utasSandi)
     private val pengurai = muat("decoder.int8.onnx", utasUrai)
     private val kosakata = File(folder, "tokens.txt").readLines().map { it.substringBeforeLast(' ') }

@@ -33,6 +33,13 @@ class PemenggalTest {
         assertTrue(!putar(60.0, false)); assertNull(p.potret())
     }
 
+    @Test fun `bicara yang baru mulai belum dibaca, kecuali orangnya berhenti`() {
+        p.jarak = 1.2f
+        assertTrue(!putar(2.8, true)); assertTrue(putar(0.4, true))
+        val lain = PemenggalTest(); lain.p.jarak = 1.2f
+        lain.putar(1.0, true); assertTrue(lain.putar(0.4, false))
+    }
+
     @Test fun `kalimat yang tuntas dilepas walaupun orangnya terus bicara, sisanya disimpan`() {
         assertTrue(putar(5.0, true))
         assertEquals("昨日の夜に家に行ったのよ。", lepas("昨日の夜に家に@1.0 行ったのよ@1.8 。@2.0 あいつ@3.0 ね@4.8")?.teks)
