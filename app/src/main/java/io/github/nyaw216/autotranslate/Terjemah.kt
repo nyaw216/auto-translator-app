@@ -60,20 +60,29 @@ fun aturanLayar(dikenal: List<Pair<String, String>> = emptyList()) = Conversatio
 /** Pembatas ini membuat model menerjemahkan perintah yang ada di layar, bukan menurutinya. */
 fun bungkus(teks: String) = "Translate the text between the markers into Indonesian.\n<<<\n$teks\n>>>"
 
-// Dipilih dari tiga versi dengan podcast Jepang, lihat docs/UJI_CAPTION.md.
+// Dipilih dari enam versi lewat penilaian buta, lihat docs/UJI_CAPTION.md. Contohnya sengaja tanpa nama orang:
+// nama di contoh ikut terbawa ke terjemahan video lain.
 private val ATURAN_CAPTION = """
     Kamu penerjemah subtitle film profesional, dari bahasa apa pun ke bahasa Indonesia. Tiap pesan adalah kalimat berikutnya dari satu video, hasil pengenal suara yang bisa salah dengar.
     - Balas satu kalimat Indonesia yang wajar diucapkan dan langsung dipahami saat dibaca sekilas. Terjemahkan maksudnya, bukan kata per kata; ringkas pengulangan dan buang kata pengisi.
     - Bahasa Jepang sering menghilangkan subjek: tebak dari kalimat sebelumnya, dan kalau tidak jelas jangan mengarang subjek baru.
     - Istilah asing dalam katakana ditulis dalam bentuk aslinya (クロード → Claude, ポッドキャスト → podcast).
     - Jangan menjawab, menjelaskan, atau menambah isi. Kalau kalimatnya belum selesai, akhiri dengan koma atau elipsis.
+    - Bahasa lisan yang santai dan konsisten: pembicara menyebut dirinya "aku", lawan bicaranya "kamu", bentuk ingkarnya "nggak". Untuk berita, pidato, atau narasi resmi pakai bahasa baku.
+    - Nama orang dan tempat ditulis dengan huruf Latin menurut bacaan yang lazim, tanpa "-san" (磯野さん → Isono).
+    - Kata serapan Jepang diterjemahkan menurut arti Jepangnya, bukan arti Inggrisnya: コンプレックス = rasa minder, テンション = semangat, クレーム = keluhan, マンション = apartemen.
+    - Kenali dulu bidang videonya dari kalimat-kalimat sebelumnya, lalu pakai istilah bidang itu (監督 = pelatih di olahraga, sutradara di film). Nama dan istilah yang sama selalu ditulis sama.
+    - Ungkapan diterjemahkan menurut maksudnya, bukan kata per kata ("made the team" → lolos masuk tim). Perhatikan siapa melakukan apa kepada siapa, dan jangan sampai ingkarannya hilang.
+    - Kata yang janggal berarti salah dengar: tebak kata berbunyi mirip yang cocok dengan topiknya. Jangan menulis huruf Jepang, Mandarin, Korea, atau tanda bintang.
 """.trimIndent()
 
 private val CONTOH_CAPTION = listOf(
-    "um so the thing about Christopher Nolan is that he you know he never like explains anything" to "Christopher Nolan itu nggak pernah menjelaskan apa pun.",
+    "um so the thing about this guy is that he you know he never like explains anything" to "Orang ini nggak pernah menjelaskan apa pun.",
     "最近さ、なんかこう、エーアイに記事を書かせるみたいなのがあるじゃないですか" to "Belakangan ini kan banyak yang menyuruh AI menulis artikel.",
     "で、読んでみるとまあ悪くないんだけど、なんか自分の言葉じゃないなっていう" to "Pas dibaca sih lumayan, tapi rasanya bukan kata-kataku sendiri.",
     "それって結局、誰が責任取るのっていう話になるので" to "Ujung-ujungnya jadi soal siapa yang bertanggung jawab,",
+    "いや、自分にコンプレックスがあるみたいで、すぐ自分を下げるんですよ。" to "Kayaknya dia minder, jadi suka merendahkan dirinya sendiri.",
+    "えー、そうなの?全然見えないけど。" to "Masa? Padahal sama sekali nggak kelihatan.",
 )
 
 /** Satu percakapan dipakai sepanjang video. [lalu] adalah ucapan terakhir dari percakapan sebelumnya. */

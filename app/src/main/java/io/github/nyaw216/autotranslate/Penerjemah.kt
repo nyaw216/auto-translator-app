@@ -111,13 +111,13 @@ object Gemma {
     /** Menerjemahkan potongan ucapan berikutnya. [sejauhIni] menerima seluruh tulisannya selagi model menulis. */
     suspend fun sambung(ctx: Context, teks: String, sejauhIni: suspend (String) -> Unit): String = pakai(ctx) { e ->
         // Percakapan yang sama dipakai terus supaya jawabannya cepat dan nyambung, lalu diperbarui sebelum ingatannya penuh.
-        if (terpakai > 1_000) { obrolan?.close(); obrolan = null }
+        if (terpakai > 2_600) { obrolan?.close(); obrolan = null }
         val c = obrolan ?: e.createConversation(aturanCaption(ingatan.toList())).also { obrolan = it; terpakai = 0 }
         try {
             val jadi = buangSisaAksara(tulis(c, teks) { _, t -> sejauhIni(buangSisaAksara(t.toString())) })
             terpakai += 10 + jadi.length / 3 + if (adaSisaAksara(teks)) teks.length else teks.length / 3
             ingatan += teks to jadi
-            if (ingatan.size > 2) ingatan.removeFirst()
+            if (ingatan.size > 8) ingatan.removeFirst()
             jadi
         } catch (e: Exception) {
             obrolan = null

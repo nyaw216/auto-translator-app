@@ -27,7 +27,7 @@ fun muatGemma(ctx: Context, gpu: Boolean, berkas: File = berkasGemma(ctx)!!, teb
     EngineConfig(
         modelPath = berkas.path,
         backend = if (gpu) Backend.GPU() else Backend.CPU(),
-        maxNumTokens = 2048,
+        maxNumTokens = 4096,
         cacheDir = ctx.cacheDir.path,
         speculativeDecodingConfig = SpeculativeDecodingConfig(if (tebak) SpeculativeDecodingMode.ON else SpeculativeDecodingMode.OFF),
     ),
