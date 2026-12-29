@@ -119,21 +119,31 @@ fun perluDiterjemahkan(teks: String): Boolean {
 }
 
 /**
- * Komik dan judul sering ditulis kapital semua, dan itu membuat penerjemahnya kacau (baris hilang, "PRINCESS" jadi
- * "PRINSES"). Huruf besar disisakan di awal tiap kata supaya nama orang tetap terbaca sebagai nama.
+ * Memperbaiki hasil pindai sebelum diterjemahkan. Komik sering ditulis kapital semua, dan itu membuat penerjemahnya kacau:
+ * baris hilang, "PRINCESS" jadi "Prinses". Diubah ke huruf kalimat, sekalian kata yang terpenggal dan angka di tengah kata.
  */
-fun tanpaKapital(teks: String): String {
-    val huruf = teks.filter { it.isUpperCase() || it.isLowerCase() }
-    if (huruf.count { it.isUpperCase() } < huruf.length * 0.9) return teks
-    if (huruf.length <= 3 && ' ' !in teks.trim()) return teks // singkatan
-    return buildString {
-        var lanjut = false
-        for (c in teks) {
-            append(if (lanjut) c.lowercaseChar() else c)
-            lanjut = c.isLetterOrDigit() || c == '\'' || c == '’'
-        }
-    }
+fun rapikanPindaian(teks: String): String {
+    val t = teks.trim().replace(Regex("\\s+"), " ").replace(GAGAP, "")
+    val huruf = t.filter { it in 'A'..'Z' || it in 'a'..'z' && it != 'l' } // l kecil sering sebenarnya I
+    val singkatan = huruf.length < if (' ' in t) 2 else 4
+    if (singkatan || AKSARA_TIMUR.containsMatchIn(t) || huruf.count(Char::isUpperCase) < huruf.length * 0.9) return t
+    return TERPENGGAL.replace(t) { m -> val (a, b) = m.destructured; if (b.startsWith(a)) m.value else a + b } // "I- I" itu gagap
+        .split(' ').joinToString(" ", transform = ::hurufMirip).lowercase()
+        .replace(AWAL_KALIMAT) { it.groupValues[1] + it.groupValues[2].uppercase() }
+        .replace(Regex("\\bi\\b"), "I")
 }
+
+private fun hurufMirip(kata: String): String {
+    if (kata.none(Char::isLetter)) return kata
+    val k = kata.replace('l', 'I').replace('|', 'I')
+    if (k.count(Char::isDigit) != 1) return k
+    return k.replace(Regex("(?<=[A-Z])0|0(?=[A-Z])"), "O").replace(Regex("(?<=[A-Z])1(?=[A-Z])"), "I").replace(Regex("(?<=[A-Z])4(?=[A-Z])"), "A")
+}
+
+private val GAGAP = Regex("(?<![\\p{L}ー])([ぁ-んァ-ン])(?:[、…・]|っ、)+(?=\\1)")
+private val TERPENGGAL = Regex("([A-Za-z]{2,})- ([A-Za-z]{2,})")
+private val AWAL_KALIMAT = Regex("(^[^a-z0-9]*|[.!?…]+[\"')\\]]* +)([a-z])")
+private val AKSARA_TIMUR = Regex("[\\u3040-\\u30ff\\u3400-\\u9fff\\uac00-\\ud7a3]")
 
 /** Kode bahasa tiap teks, atau null bila tidak perlu diterjemahkan karena sudah berbahasa Indonesia. */
 fun bahasaTiapBlok(teks: List<String>, tebakan: List<String>): List<String?> {

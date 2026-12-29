@@ -12,6 +12,7 @@ class HalamanUji : Activity() {
         setContentView(WebView(this).apply {
             fitsSystemWindows = true
             settings.allowFileAccess = true
+            settings.mediaPlaybackRequiresUserGesture = false // video.html berputar sendiri
             settings.builtInZoomControls = true
             settings.displayZoomControls = false
             loadUrl(File(filesDir, "uji/" + File(intent.getStringExtra("buka")!!).name).toURI().toString())

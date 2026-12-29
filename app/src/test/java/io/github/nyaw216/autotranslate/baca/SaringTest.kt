@@ -130,12 +130,23 @@ class SaringTest {
         assertEquals(setOf("FIRST" to besar, "SECOND" to kecil), h.map { it.first.teks to it.second }.toSet())
     }
 
-    // Gemma kacau bila diberi huruf kapital semua: ada baris hilang, "PRINCESS" jadi "PRINSES".
-    @Test fun `kapital semua diubah ke huruf besar di awal kata`() {
-        assertEquals("I Won't Give Up Information So Easily.", tanpaKapital("I WON'T GIVE UP INFORMATION SO EASILY."))
-        assertEquals("H-Hey, That Tickles!", tanpaKapital("H-HEY, THAT TICKLES!"))
-        assertEquals("Chapter 3: The Contest", tanpaKapital("CHAPTER 3: THE CONTEST"))
-        assertEquals("Princess!", tanpaKapital("PRINCESS!"))
-        for (biar in listOf("Sign in", "I told NASA about it.", "OK", "USA!", "次の日")) assertEquals(biar, tanpaKapital(biar))
+    // Gemma kacau bila diberi huruf kapital semua: ada baris hilang, "PRINCESS" jadi "Prinses".
+    @Test fun `kapital semua diubah ke huruf kalimat`() {
+        assertEquals("I won't give up information so easily.", rapikanPindaian("I WON'T GIVE UP INFORMATION SO EASILY."))
+        assertEquals("H-hey, that tickles! Stop it.", rapikanPindaian("H-HEY, THAT TICKLES! STOP IT."))
+        assertEquals("Chapter 3: the contest", rapikanPindaian("CHAPTER 3: THE CONTEST"))
+        assertEquals("Princess!", rapikanPindaian("PRINCESS!"))
+        for (biar in listOf("Sign in", "I told NASA about it.", "OK", "USA!", "次の日")) assertEquals(biar, rapikanPindaian(biar))
+    }
+
+    @Test fun `kata terpenggal dan huruf yang terbaca sebagai angka diperbaiki`() {
+        assertEquals("I can't believe you", rapikanPindaian("l CAN'T BE- LIEVE Y0U"))
+        assertEquals("I- I have 20 of them", rapikanPindaian("I- I H4VE 20 OF THEM"))
+    }
+
+    @Test fun `gagap Jepang dibuang, kata yang kebetulan bersambung tidak`() {
+        assertEquals("くすぐったいよ", rapikanPindaian("く、くすぐったいよ"))
+        assertEquals("そんな、だめ", rapikanPindaian("そんな、だ、だめ"))
+        assertEquals("はい、いいえ", rapikanPindaian("はい、いいえ"))
     }
 }

@@ -31,8 +31,8 @@ import com.k2fsa.sherpa.onnx.WaveReader
 import io.github.nyaw216.autotranslate.HZ
 import io.github.nyaw216.autotranslate.TAG
 import io.github.nyaw216.autotranslate.aturanCaption
-import io.github.nyaw216.autotranslate.aturanTerjemah
-import io.github.nyaw216.autotranslate.bungkus
+import io.github.nyaw216.autotranslate.aturanLayar
+import io.github.nyaw216.autotranslate.bungkusLayar
 import io.github.nyaw216.autotranslate.folderModel
 import io.github.nyaw216.autotranslate.muatGemma
 import io.github.nyaw216.autotranslate.caption.AlurCaption
@@ -155,11 +155,11 @@ class UjiActivity : ComponentActivity() {
 
     /** @return terjemahan, ms ke potongan pertama, ms total */
     private fun gemma(e: Engine, teks: String): Triple<String, Long, Long> = runBlocking {
-        e.createConversation(aturanTerjemah()).use { c ->
+        e.createConversation(aturanLayar()).use { c ->
             val t0 = SystemClock.elapsedRealtime()
             var pertama = 0L
             val sb = StringBuilder()
-            c.sendMessageStream(bungkus(teks)).collect {
+            c.sendMessageStream(bungkusLayar(listOf(teks))).collect {
                 if (pertama == 0L) pertama = SystemClock.elapsedRealtime() - t0
                 sb.append(it)
             }

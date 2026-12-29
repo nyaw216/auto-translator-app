@@ -29,4 +29,4 @@ fun bagiHalaman(teks: List<String>, maksHuruf: Int): List<List<Int>> {
 }
 
 private val SPASI = Regex("\\s+")
-private val BARIS = Regex("\\[(\\d+)]\\s*(\\S.*)")
+private val BARIS = Regex("\\[(\\d+)]\\s*(?:\\[\\d+]\\s*)?(\\S.*)") // model kecil kadang menulis nomornya dua kali

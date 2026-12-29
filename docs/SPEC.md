@@ -74,7 +74,7 @@ MODE CAPTION  AudioPlaybackCapture → 16 kHz mono → simpan suara sejak kalima
 ## 7. Data dan keamanan
 
 - Audio, gambar layar, dan ingatan terjemahan hanya di memori: tidak disimpan, tidak dikirim, tidak masuk log.
-- Teks di layar dan ucapan adalah input tak tepercaya bagi Gemma, jadi dibungkus pembatas (`bungkus`). Keluarannya hanya ditampilkan sebagai teks, tidak pernah dijalankan.
+- Teks di layar dan ucapan adalah input tak tepercaya bagi Gemma, jadi dibungkus pembatas (`bungkusLayar`). Keluarannya hanya ditampilkan sebagai teks, tidak pernah dijalankan.
 - Internet hanya untuk mengunduh model, diperiksa dengan SHA-256.
 - Yang disimpan hanya setelan. Bila hilang, cukup diatur ulang.
 - Bila mesin cloud dipilih nanti: mati secara bawaan, kunci API di Keystore, dan UI menyebut bahwa teks dikirim keluar.

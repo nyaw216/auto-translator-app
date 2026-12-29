@@ -149,7 +149,7 @@ class BacaLayar(private val setelan: SharedPreferences, private val folderManga:
 
     private suspend fun beriBahasa(p: List<Pair<Paragraf, Kotak?>>): List<Potong> {
         val layak = p.filter { perluDiterjemahkan(it.first.teks) }
-        val teks = layak.map { tanpaKapital(it.first.teks.replace(SAMPAH_CATATAN, "")) }
+        val teks = layak.map { rapikanPindaian(it.first.teks.replace(SAMPAH_CATATAN, "")) }
         val bahasa = bahasaTiapBlok(teks, teks.map { penebak.value.identifyLanguage(it).tunggu() })
         return layak.indices.mapNotNull { i ->
             val (isi, wadah) = layak[i]
