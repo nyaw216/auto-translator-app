@@ -9,6 +9,10 @@ import java.nio.LongBuffer
 import java.text.Normalizer
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Pembaca teks manga Jepang: detektor RT-DETR v2 mencari balon dan teks, lalu manga-ocr membacanya.
@@ -30,45 +34,80 @@ class BacaManga(private val folder: File) : AutoCloseable {
 
     /** Letak setiap teks komik, apa pun bahasanya. */
     fun cari(px: IntArray, lebar: Int, tinggi: Int): List<Temuan> {
-        val (balon, teks) = deteksi(px, lebar, tinggi).partition { it.kelas == KELAS_BALON }
+        // Satu lintasan seluruh layar sudah cukup untuk dialog. Teks kecil disusulkan lewat [cariKecil].
+        val semua = deteksi(px, lebar, Kotak(0, 0, lebar, tinggi), AMBANG).filter { it.kelas != KELAS_BEBAS || it.skor >= AMBANG_BEBAS }
+        val (balon, teks) = saring(semua).partition { it.kelas == KELAS_BALON }
         return urutkan(gabungBalon(teks.map { it.kotak }, balon.map { it.kotak })) { it.wadah ?: it.kotak }
     }
 
     /** Membaca satu temuan sebagai teks Jepang, atau null bila isinya hanya tanda baca. Boleh dipanggil dari beberapa thread. */
     fun eja(px: IntArray, lebar: Int, tinggi: Int, t: Temuan): BlokTeks? {
-        val k = t.kotak
-        // Tepi kotak detektor sering memotong huruf paling luar.
-        val potong = Kotak(
-            maxOf(0, k.kiri - TEPI), maxOf(0, k.atas - TEPI),
-            minOf(lebar, k.kanan + TEPI), minOf(tinggi, k.bawah + TEPI),
-        )
-        val hasil = rapikan(eja(praproses(px, lebar, potong, SISI_HURUF, abu = true)))
-        return if (bermakna(hasil)) BlokTeks(k, hasil, t.wadah) else null
+        val (hasil, yakin) = kenali(px, lebar, berTepi(t.kotak, lebar, tinggi))
+        return if (bermakna(hasil)) BlokTeks(t.kotak, hasil, t.wadah, yakin = yakin) else null
     }
 
-    // Satu lintasan seluruh layar sudah cukup: di data uji, pemotongan ubin tidak menambah temuan.
-    private fun deteksi(px: IntArray, lebar: Int, tinggi: Int): List<Deteksi> {
-        val x = praproses(px, lebar, Kotak(0, 0, lebar, tinggi), SISI_DETEKTOR, abu = false)
+    /**
+     * Calon teks kecil dan efek suara: layar dipotong jadi ubin supaya hurufnya tidak menyusut, dan ambangnya
+     * diturunkan. Banyak salah temu, jadi hasilnya wajib dibaca dengan [ejaBebas].
+     */
+    fun cariKecil(px: IntArray, lebar: Int, tinggi: Int): List<Temuan> {
+        val layar = Kotak(0, 0, lebar, tinggi)
+        val semua = (ubin(lebar, tinggi) + layar).flatMap { u ->
+            deteksi(px, lebar, u, AMBANG_KECIL).filter { d ->
+                // Yang menempel di sisi dalam ubin terpotong; ubin sebelahnya melihatnya utuh.
+                val k = d.kotak
+                d.kelas != KELAS_BALON && (k.kiri > u.kiri + 2 || u.kiri == 0) && (k.atas > u.atas + 2 || u.atas == 0) &&
+                    (k.kanan < u.kanan - 2 || u.kanan == lebar) && (k.bawah < u.bawah - 2 || u.bawah == tinggi)
+            }
+        }
+        return saring(semua).take(MAKS_KECIL).map { Temuan(it.kotak, null) }
+    }
+
+    /** Seperti [eja] untuk teks di luar balon: dicoba dimiringkan, dan null bila tetap tidak meyakinkan. */
+    fun ejaBebas(px: IntArray, lebar: Int, tinggi: Int, t: Temuan): BlokTeks? {
+        val p = berTepi(t.kotak, lebar, tinggi)
+        val hasil = bacaUlang({ sudut ->
+            if (sudut == 0) kenali(px, lebar, p)
+            else putar(px, lebar, p, sudut).let { (q, l, tg) -> kenali(q, l, Kotak(0, 0, l, tg)) }
+        }) {
+            // Deretan bunyi yang panjang tergencet jadi tak terbaca; cukup baca sepotong ujung kirinya.
+            if (p.lebar <= 1.8 * p.tinggi) emptyList()
+            else listOf(8, 5).map { kenali(px, lebar, p.copy(kanan = p.kiri + p.tinggi * it / 10)) }
+        }
+        return hasil?.let { BlokTeks(t.kotak, it.first, yakin = it.second) }
+    }
+
+    // Tepi kotak detektor sering memotong huruf paling luar.
+    private fun berTepi(k: Kotak, lebar: Int, tinggi: Int) =
+        Kotak(maxOf(0, k.kiri - TEPI), maxOf(0, k.atas - TEPI), minOf(lebar, k.kanan + TEPI), minOf(tinggi, k.bawah + TEPI))
+
+    private fun kenali(px: IntArray, lebar: Int, k: Kotak) =
+        eja(praproses(px, lebar, k, SISI_HURUF, abu = true)).let { rapikan(it.first) to it.second }
+
+    private fun deteksi(px: IntArray, lebarGambar: Int, area: Kotak, ambang: Float): List<Deteksi> {
+        val x = praproses(px, lebarGambar, area, SISI_DETEKTOR, abu = false)
         tensor(x, 1, 3, SISI_DETEKTOR.toLong(), SISI_DETEKTOR.toLong()).use { gambar ->
+            val lebar = area.lebar; val tinggi = area.tinggi
             val asli = LongBuffer.wrap(longArrayOf(lebar.toLong(), tinggi.toLong()))
             OnnxTensor.createTensor(env, asli, longArrayOf(1, 2)).use { ukuran ->
                 detektor.run(mapOf("images" to gambar, "orig_target_sizes" to ukuran)).use { r ->
                     val kelas = r.ambil("labels").longBuffer
                     val kotak = r.ambil("boxes").floatBuffer
                     val skor = r.ambil("scores").floatBuffer
-                    return saring(
-                        (0 until skor.limit()).filter { skor[it] >= if (kelas[it].toInt() == KELAS_BEBAS) AMBANG_BEBAS else AMBANG }.map { i ->
-                            fun tepi(j: Int, maks: Int) = kotak[i * 4 + j].toInt().coerceIn(0, maks)
-                            Deteksi(kelas[i].toInt(), skor[i], Kotak(tepi(0, lebar), tepi(1, tinggi), tepi(2, lebar), tepi(3, tinggi)))
-                        }.filter { it.kotak.lebar >= SISI_MIN && it.kotak.tinggi >= SISI_MIN },
-                    )
+                    return (0 until skor.limit()).filter { skor[it] >= ambang }.map { i ->
+                        fun tepi(j: Int, maks: Int) = kotak[i * 4 + j].toInt().coerceIn(0, maks)
+                        val k = Kotak(tepi(0, lebar), tepi(1, tinggi), tepi(2, lebar), tepi(3, tinggi))
+                        Deteksi(kelas[i].toInt(), skor[i], Kotak(k.kiri + area.kiri, k.atas + area.atas, k.kanan + area.kiri, k.bawah + area.atas))
+                    }.filter { it.kotak.lebar >= SISI_MIN && it.kotak.tinggi >= SISI_MIN }
                 }
             }
         }
     }
 
-    /** Greedy dengan KV-cache. */
-    private fun eja(x: FloatArray): String {
+    /** Greedy dengan KV-cache. Mengembalikan teks dan rata-rata peluang tokennya. */
+    private fun eja(x: FloatArray): Pair<String, Float> {
+        var peluang = 0f
+        var langkah = 0
         for (i in x.indices) x[i] = x[i] * 2 - 1
         val ids = mutableListOf(CLS)
         tensor(x, 1, 3, SISI_HURUF.toLong(), SISI_HURUF.toLong()).use { gambar ->
@@ -97,6 +136,10 @@ class BacaManga(private val folder: File) : AutoCloseable {
                             val logit = baru.ambil("logits").floatBuffer
                             var token = 0
                             for (i in 1 until logit.limit()) if (logit[i] > logit[token]) token = i
+                            var jumlah = 0f
+                            for (i in 0 until logit.limit()) jumlah += exp(logit[i] - logit[token])
+                            peluang += 1 / jumlah
+                            langkah++
                             if (token == SEP) break
                             ids += token
                             val buang = ulangan(ids)
@@ -113,7 +156,7 @@ class BacaManga(private val folder: File) : AutoCloseable {
             }
         }
         // Id di bawah 5 adalah token khusus.
-        return ids.filter { it >= 5 }.joinToString("") { kosakata[it].removePrefix("##") }
+        return ids.filter { it >= 5 }.joinToString("") { kosakata[it].removePrefix("##") } to peluang / maxOf(1, langkah)
     }
 
     private fun tensor(x: FloatArray, vararg bentuk: Long) = OnnxTensor.createTensor(env, FloatBuffer.wrap(x), bentuk)
@@ -132,6 +175,8 @@ class BacaManga(private val folder: File) : AutoCloseable {
         const val AMBANG = 0.3f
         // Teks di luar balon dengan skor rendah biasanya efek suara yang lalu dibaca ngawur.
         const val AMBANG_BEBAS = 0.4f
+        const val AMBANG_KECIL = 0.2f
+        const val MAKS_KECIL = 24
         const val KELAS_BEBAS = 2
         const val SISI_MIN = 10
         const val TEPI = 8
@@ -139,6 +184,66 @@ class BacaManga(private val folder: File) : AutoCloseable {
         const val SEP = 3
         const val MAKS_TOKEN = 100
     }
+}
+
+/** Ubin persegi dua pertiga sisi pendek layar, saling tumpang supaya tiap teks kecil utuh di salah satunya. */
+internal fun ubin(lebar: Int, tinggi: Int): List<Kotak> {
+    val sisi = minOf(lebar, tinggi) * 2 / 3
+    fun posisi(n: Int): List<Int> {
+        val banyak = ceil((n - sisi) / (sisi * 0.85f)).toInt() + 1
+        return List(banyak) { if (banyak == 1) 0 else (it * (n - sisi).toFloat() / (banyak - 1)).roundToInt() }
+    }
+    return posisi(tinggi).flatMap { y -> posisi(lebar).map { x -> Kotak(x, y, x + sisi, y + sisi) } }
+}
+
+/** Potongan [k] diputar [derajat] berlawanan jarum jam; bidang kosongnya diisi warna tepi. Mengembalikan piksel, lebar, tinggi. */
+internal fun putar(px: IntArray, lebar: Int, k: Kotak, derajat: Int): Triple<IntArray, Int, Int> {
+    val c = cos(Math.toRadians(derajat.toDouble())).toFloat()
+    val s = sin(Math.toRadians(derajat.toDouble())).toFloat()
+    val w = k.lebar; val h = k.tinggi
+    val lw = (abs(w * c) + abs(h * s)).roundToInt()
+    val lh = (abs(w * s) + abs(h * c)).roundToInt()
+    fun asal(x: Int, y: Int) = px[(k.atas + y) * lebar + k.kiri + x]
+    val tepi = (0 until w).flatMap { listOf(asal(it, 0), asal(it, h - 1)) } + (0 until h).flatMap { listOf(asal(0, it), asal(w - 1, it)) }
+    val latar = tepi.sortedBy { (it shr 16 and 255) * 3 + (it shr 8 and 255) * 6 + (it and 255) }[tepi.size / 2]
+    val hasil = IntArray(lw * lh) { i ->
+        val dx = i % lw + 0.5f - lw / 2f
+        val dy = i / lw + 0.5f - lh / 2f
+        val x = dx * c - dy * s + w / 2f - 0.5f
+        val y = dx * s + dy * c + h / 2f - 0.5f
+        if (x < -0.5f || y < -0.5f || x > w - 0.5f || y > h - 0.5f) latar else {
+            val xx = x.coerceIn(0f, w - 1f); val yy = y.coerceIn(0f, h - 1f)
+            val x0 = xx.toInt(); val y0 = yy.toInt()
+            val x1 = minOf(x0 + 1, w - 1); val y1 = minOf(y0 + 1, h - 1)
+            val fx = xx - x0; val fy = yy - y0
+            var warna = 0xFF shl 24
+            for (geser in 0..16 step 8) {
+                fun n(a: Int, b: Int) = asal(a, b) shr geser and 255
+                val v = (n(x0, y0) * (1 - fx) + n(x1, y0) * fx) * (1 - fy) + (n(x0, y1) * (1 - fx) + n(x1, y1) * fx) * fy
+                warna = warna or (v.roundToInt() shl geser)
+            }
+            warna
+        }
+    }
+    return Triple(hasil, lw, lh)
+}
+
+/**
+ * Memutuskan bacaan teks di luar balon. [baca] menerima sudut putar, [potongan] dipanggil paling akhir.
+ * Makin jauh diputar makin mudah model yakin pada karangannya, jadi ambangnya makin tinggi.
+ */
+internal fun bacaUlang(baca: (Int) -> Pair<String, Float>, potongan: () -> List<Pair<String, Float>>): Pair<String, Float>? {
+    // Satu kana sendirian hampir selalu garis gambar yang dikira huruf; satu kanji masih bisa tulisan sungguhan.
+    fun jepang(s: String) = bermakna(s) && s.any { it in 'ぁ'..'ヺ' || it in '㐀'..'鿿' } &&
+        (s.count { it.isLetterOrDigit() } > 1 || s.any { it in '㐀'..'鿿' })
+    val tegak = baca(0)
+    if (tegak.second >= 0.9f && jepang(tegak.first)) return tegak
+    // Yang tegaknya saja sangat ragu biasanya bukan tulisan; memutarnya hanya membuang waktu.
+    if (tegak.second >= 0.5f) for ((sudut, ambang) in listOf(20 to 0.95f, 65 to 0.98f)) {
+        val h = listOf(baca(sudut), baca(-sudut)).maxBy { it.second }
+        if (h.second >= ambang && jepang(h.first)) return h
+    }
+    return potongan().firstOrNull { it.second >= 0.88f && onomatope(it.first) != null }
 }
 
 /** Kotak teks dan balon bicaranya, bila ada. */

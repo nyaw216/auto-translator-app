@@ -185,7 +185,8 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
         val final = mutableSetOf<Int>()
         val terisi = mutableSetOf<Int>()
         var adaTeks = false
-        val semua = mutableListOf<Potong>()
+        val antre = mutableListOf<Pair<Int, Potong>>() // menunggu Gemma
+        var halus: Job? = null
         var jumlah = 0
 
         fun kabari() = layar.status(
@@ -206,19 +207,35 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
         }
 
         coroutineScope {
+            fun perhalus() {
+                val lot = antre.toList()
+                antre.clear()
+                if (!adaGemma || lot.isEmpty()) return
+                val sebelum = halus
+                halus = launch {
+                    sebelum?.join()
+                    haluskan(lot.map { it.second }) { i, t -> lingkup.launch { isi(lot[i].first, t, akurat = true) } }
+                }
+            }
             pembaca.baca(gambar, px, atasIsi).collect { b ->
                 adaTeks = adaTeks || b.adaTeks
+                // Dialog sudah lengkap: Gemma tidak perlu menunggu teks kecil susulan.
+                if (b.utamaSelesai) perhalus()
                 catat("terbaca ${b.potong.size} potong")
                 if (b.potong.isEmpty()) return@collect
                 val alas = withContext(Dispatchers.Default) { b.potong.map { alas(px, gambar, it) } }
                 val awal = layar.tambah(b.potong, alas)
                 jumlah += b.potong.size
                 kabari()
-                launch { belumAda += terjemahCepat(b.potong.map { it.blok.teks to it.bahasa }) { i, t -> isi(awal + i, t, akurat = false) } }
-                semua += b.potong
+                // Tiruan bunyi sudah dijawab kamus.
+                val (siap, model) = b.potong.withIndex().partition { it.value.jadi != null }
+                siap.forEach { isi(awal + it.index, it.value.jadi!!, akurat = true) }
+                if (model.isEmpty()) return@collect
+                launch { belumAda += terjemahCepat(model.map { it.value.blok.teks to it.value.bahasa }) { i, t -> isi(awal + model[i].index, t, akurat = false) } }
+                antre += model.map { awal + it.index to it.value }
             }
-            // Gemma menunggu semuanya terbaca: kalimat di satu halaman saling menjelaskan.
-            if (adaGemma && semua.isNotEmpty()) haluskan(semua) { i, t -> lingkup.launch { isi(i, t, akurat = true) } }
+            // Gemma menunggu dialognya terbaca semua: kalimat di satu halaman saling menjelaskan.
+            perhalus()
         }
         layar.berhentiMembaca()
         layar.status(null)

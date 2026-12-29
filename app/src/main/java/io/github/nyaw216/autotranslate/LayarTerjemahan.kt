@@ -204,7 +204,7 @@ class LayarTerjemahan(ctx: Context, private val tutup: () -> Unit) : FrameLayout
                     val w = t.potong.blok.wadah!!
                     drawBitmap(balon, w.kiri.toFloat(), w.atas.toFloat(), null)
                 } else {
-                    cat.color = t.warna.latar
+                    cat.color = if (t.potong.jadi != null) LABEL else t.warna.latar
                     drawRoundRect(t.alas, 4 * dp, 4 * dp, cat)
                 }
             }
@@ -243,6 +243,7 @@ class LayarTerjemahan(ctx: Context, private val tutup: () -> Unit) : FrameLayout
         val blok = t.potong.blok
         val teks = t.teks!!
         val lebarLayar = gambar!!.width
+        if (t.potong.jadi != null) return susunLabel(t, teks, lebarLayar)
         // Teks tegak di luar bubble juga diperlakukan sebagai ruang yang harus diisi, bukan sebagai baris.
         val wadah = blok.wadah ?: blok.kotak.takeIf { blok.tinggiBaris == 0 }
         val bubble = wadah != null
@@ -286,6 +287,25 @@ class LayarTerjemahan(ctx: Context, private val tutup: () -> Unit) : FrameLayout
         if (!bubble) t.alas.union(RectF(t.bidang).apply { inset(-lega, -lega) }) // di dalam bubble latarnya sudah rata
     }
 
+    /** Efek suara: label kecil di dekat bunyinya, gambarnya tidak dihapus. */
+    private fun susunLabel(t: Tambalan, teks: String, lebarLayar: Int) {
+        val huruf = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFFFFFF.toInt()
+            typeface = Typeface.create("sans-serif-medium", Typeface.ITALIC)
+            textSize = 11 * sp
+        }
+        val lebar = min(Layout.getDesiredWidth(teks, huruf).toInt() + 1, px(160))
+        val s = StaticLayout.Builder.obtain(teks, 0, teks.length, huruf, lebar).setIncludePad(false).build()
+        val lega = px(5)
+        val halangan = tambalan.filter { it !== t }.flatMap {
+            listOfNotNull(it.potong.blok.wadah ?: it.potong.blok.kotak, it.alas.takeIf { a -> it.potong.jadi != null && !a.isEmpty }?.let { a -> Kotak(a.left.toInt(), a.top.toInt(), a.right.toInt(), a.bottom.toInt()) })
+        }
+        val l = tempatLabel(t.potong.blok.kotak, s.width + 2 * lega, s.height + lega, halangan, lebarLayar, gambar!!.height)
+        t.susunan = s
+        t.alas = RectF(l.kiri.toFloat(), l.atas.toFloat(), l.kanan.toFloat(), l.bawah.toFloat())
+        t.bidang = RectF(t.alas).apply { inset(lega.toFloat(), lega / 2f) }
+    }
+
     private fun io.github.nyaw216.autotranslate.baca.BlokTeks.tinggi() = kotak.tinggi
 
     private fun px(n: Int) = (n * dp).toInt()
@@ -303,5 +323,8 @@ class LayarTerjemahan(ctx: Context, private val tutup: () -> Unit) : FrameLayout
         setOnClickListener(aksi)
     }
 
-    private companion object { const val LIHAT_ASLI = "Lihat asli" }
+    private companion object {
+        const val LIHAT_ASLI = "Lihat asli"
+        const val LABEL = 0xE617181D.toInt()
+    }
 }

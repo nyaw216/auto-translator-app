@@ -4,7 +4,8 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-data class Baris(val kotak: Kotak, val teks: String, val yakin: Float)
+/** [huruf] tinggi hurufnya; pada baris miring jauh lebih kecil daripada tinggi [kotak]. */
+data class Baris(val kotak: Kotak, val teks: String, val yakin: Float, val huruf: Int = kotak.tinggi)
 
 data class Paragraf(val baris: List<Baris>) {
     val kotak get() = Kotak(baris.minOf { it.kotak.kiri }, baris.minOf { it.kotak.atas }, baris.maxOf { it.kotak.kanan }, baris.maxOf { it.kotak.bawah })
@@ -13,17 +14,27 @@ data class Paragraf(val baris: List<Baris>) {
     val teks get() = baris.map { it.teks }.reduce { a, b -> if (a.last().tanpaSpasi() && b.first().tanpaSpasi()) a + b else "$a $b" }
 }
 
-/** Pengenal teks kadang membelah satu kalimat menjadi dua kotak. Yang jelas bersambung disatukan lagi. */
-fun gabung(asal: List<Paragraf>): List<Paragraf> {
+/**
+ * Pengenal teks kadang membelah satu kalimat menjadi dua kotak. Yang jelas bersambung disatukan lagi,
+ * kecuali barisnya berada di [balon] yang berbeda (misalnya balon di dua halaman yang tampil sekaligus).
+ */
+fun gabung(asal: List<Paragraf>, balon: List<Kotak> = emptyList()): List<Paragraf> {
     val hasil = mutableListOf<Paragraf>()
     for (p in asal.sortedBy { it.kotak.atas }) {
-        val i = hasil.indexOfLast { bersambung(it, p) }
+        val i = hasil.indexOfLast { bersambung(it, p) && balonDari(it.baris.last().kotak, balon) == balonDari(p.baris.first().kotak, balon) }
         if (i < 0) hasil += p else hasil[i] = Paragraf(hasil[i].baris + p.baris)
     }
     return hasil
 }
 
+private fun balonDari(k: Kotak, balon: List<Kotak>): Kotak? {
+    val x = (k.kiri + k.kanan) / 2; val y = (k.atas + k.bawah) / 2
+    return balon.filter { x in it.kiri..it.kanan && y in it.atas..it.bawah }.minByOrNull { it.lebar * it.tinggi }
+}
+
 private fun bersambung(atas: Paragraf, bawah: Paragraf): Boolean {
+    // Kolom tegak tidak berlanjut ke bawah, dan "tinggi baris"-nya sepanjang kolom: jarak antarbalon pun tampak dekat.
+    if (atas.tegak || bawah.tegak) return false
     val a = atas.baris.last().kotak; val b = bawah.baris.first().kotak
     val besar = max(a.tinggi, b.tinggi)
     return min(a.tinggi, b.tinggi) >= 0.6 * besar &&
@@ -37,10 +48,7 @@ fun Paragraf.urut() = Paragraf(if (tegak) baris.sortedByDescending { it.kotak.ka
 
 /** Teks yang berada di balon yang sama dibaca sebagai satu ucapan. */
 fun gabungKeBalon(p: List<Paragraf>, balon: List<Kotak>): List<Pair<Paragraf, Kotak?>> =
-    p.groupBy { q ->
-        val x = (q.kotak.kiri + q.kotak.kanan) / 2; val y = (q.kotak.atas + q.kotak.bawah) / 2
-        balon.firstOrNull { x in it.kiri..it.kanan && y in it.atas..it.bawah }
-    }.flatMap { (wadah, isi) ->
+    p.groupBy { balonDari(it.kotak, balon) }.flatMap { (wadah, isi) ->
         if (wadah == null) isi.map { it to null }
         else listOf(Paragraf(isi.flatMap { it.baris }).urut() to wadah)
     }
@@ -63,8 +71,34 @@ fun khasManga(temuan: List<Temuan>, baris: List<Baris>): List<Temuan> {
     }
 }
 
-/** Efek suara di luar balon ("ドドド") hanya menutupi gambarnya bila diterjemahkan. */
-fun efekSuara(b: BlokTeks) = b.wadah == null && b.teks.length <= 6 && b.teks.none { it.han() || it in 'Ａ'..'ｚ' }
+/**
+ * Teks komik yang siap diterjemahkan. Bunyi di luar balon dijawab kamus ([Potong.jadi]); bunyi yang tak dikenal
+ * menghasilkan null, karena terjemahan mesinnya ngawur dan hanya menutupi gambar.
+ */
+fun siap(blok: BlokTeks, bahasa: String): Potong? {
+    if (blok.wadah != null) return Potong(blok, bahasa)
+    (onomatope(blok.teks) ?: papan(blok.teks))?.let { return Potong(blok, bahasa, it) }
+    val pendek = blok.teks.length <= 6 && blok.teks.none { it.han() || it in 'Ａ'..'ｚ' }
+    return Potong(blok, bahasa).takeUnless { pendek && (miripBunyi(blok.teks) || blok.teks.count { it.kana() } <= 2) }
+}
+
+/**
+ * Bunyi di luar balon yang terbaca ML Kit tetapi tidak ada di kamus: sering salah satu-dua hurufnya
+ * (パチパチ jadi パチバチ), jadi dibaca ulang oleh pembaca manga yang paham huruf gambar.
+ */
+fun bunyiBebas(temuan: List<Temuan>, baris: List<Baris>): List<Temuan> = temuan.filter { t ->
+    val teks = baris.filter { b -> (b.kotak.kiri + b.kotak.kanan) / 2 in t.kotak.kiri..t.kotak.kanan && (b.kotak.atas + b.kotak.bawah) / 2 in t.kotak.atas..t.kotak.bawah }
+        .joinToString("") { it.teks }
+    t.wadah == null && teks.length in 1..8 && teks.none { it.han() || it.isDigit() || (it.isLetter() && it.code < 0x3000) } &&
+        onomatope(teks) == null && papan(teks) == null
+}
+
+/** Benar bila [a] dan [b] teks yang sama di layar, bukan sekadar bersenggolan dengan balon sebelahnya. */
+fun menutupi(a: Kotak, b: Kotak): Boolean {
+    val lebar = min(a.kanan, b.kanan) - max(a.kiri, b.kiri)
+    val tinggi = min(a.bawah, b.bawah) - max(a.atas, b.atas)
+    return lebar > 0 && tinggi > 0 && lebar * tinggi > 0.3 * min(a.lebar * a.tinggi, b.lebar * b.tinggi)
+}
 
 /** Benar bila pengenal [aksara] memang membaca aksaranya sendiri, bukan menebak-nebak aksara lain. */
 fun cocok(aksara: String, p: List<Paragraf>): Boolean {
@@ -82,6 +116,23 @@ fun cocok(aksara: String, p: List<Paragraf>): Boolean {
 fun perluDiterjemahkan(teks: String): Boolean {
     val t = teks.trim()
     return (t.any { it.kana() || it.han() || it.hangul() } || t.count { it.isLetter() } >= 2) && !ALAMAT.matches(t)
+}
+
+/**
+ * Komik dan judul sering ditulis kapital semua, dan itu membuat penerjemahnya kacau (baris hilang, "PRINCESS" jadi
+ * "PRINSES"). Huruf besar disisakan di awal tiap kata supaya nama orang tetap terbaca sebagai nama.
+ */
+fun tanpaKapital(teks: String): String {
+    val huruf = teks.filter { it.isUpperCase() || it.isLowerCase() }
+    if (huruf.count { it.isUpperCase() } < huruf.length * 0.9) return teks
+    if (huruf.length <= 3 && ' ' !in teks.trim()) return teks // singkatan
+    return buildString {
+        var lanjut = false
+        for (c in teks) {
+            append(if (lanjut) c.lowercaseChar() else c)
+            lanjut = c.isLetterOrDigit() || c == '\'' || c == '’'
+        }
+    }
 }
 
 /** Kode bahasa tiap teks, atau null bila tidak perlu diterjemahkan karena sudah berbahasa Indonesia. */
