@@ -1,5 +1,6 @@
 package io.github.nyaw216.autotranslate.uji
 
+import android.app.ActivityManager
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
@@ -29,6 +30,7 @@ import com.google.mlkit.nl.translate.TranslatorOptions
 import com.k2fsa.sherpa.onnx.WaveReader
 import io.github.nyaw216.autotranslate.HZ
 import io.github.nyaw216.autotranslate.TAG
+import io.github.nyaw216.autotranslate.aturanCaption
 import io.github.nyaw216.autotranslate.aturanTerjemah
 import io.github.nyaw216.autotranslate.bungkus
 import io.github.nyaw216.autotranslate.folderModel
@@ -63,7 +65,7 @@ class UjiActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContent {
             Column(Modifier.safeDrawingPadding().padding(16.dp).verticalScroll(rememberScrollState())) {
-                for (u in listOf("tangkap", "caption", "jendela", "terjemah")) Button({ mulai(u) }) { Text("Uji $u") }
+                for (u in listOf("tangkap", "caption", "jendela", "terjemah", "gemma")) Button({ mulai(u) }) { Text("Uji $u") }
                 baris.forEach { Text(it) }
             }
         }
@@ -89,6 +91,7 @@ class UjiActivity : ComponentActivity() {
                     "jendela" -> ujiJendela()
                     "caption" -> ujiCaption(menit = intent.getIntExtra("menit", 0))
                     "terjemah" -> ujiTerjemah()
+                    "gemma" -> ujiGemma()
                     "ocr" -> ujiOcr(this)
                 }
                 catat("$uji: SELESAI")
@@ -111,7 +114,7 @@ class UjiActivity : ComponentActivity() {
         return f() to SystemClock.elapsedRealtime() - t
     }
 
-    private fun contohSuara() = File(folderModel(), "sampel").listFiles { f -> f.extension == "wav" }!!
+    private fun contohSuara() = File(folderModel(), intent.getStringExtra("folder") ?: "sampel").listFiles { f -> f.extension == "wav" }!!
         .sorted().map { it.nameWithoutExtension to WaveReader.readWaveFromFile(it.path).samples }
 
     /** Tampilan caption tanpa model: tulisannya datang kata demi kata seperti dari Gemma. */
@@ -161,6 +164,28 @@ class UjiActivity : ComponentActivity() {
                 sb.append(it)
             }
             Triple(sb.toString().trim(), pertama, SystemClock.elapsedRealtime() - t0)
+        }
+    }
+
+    /** Mengadu tiap model Gemma, dengan dan tanpa tebakan, pada kalimat podcast yang sama (podcast/kalimat.txt). */
+    private fun ujiGemma() = runBlocking {
+        val soal = File(folderModel(), "podcast/kalimat.txt").readLines().filter { it.isNotBlank() }
+        fun bebas() = ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.availMem / 1_000_000
+        for (f in folderModel().listFiles { f -> f.extension == "litertlm" }!!.sortedBy { it.length() }) for (tebak in listOf(false, true)) {
+            val awal = bebas()
+            val (e, muat) = ms { muatGemma(this@UjiActivity, gpu = true, f, tebak) }
+            val pertama = mutableListOf<Long>(); val total = mutableListOf<Long>(); var huruf = 0
+            e.use { mesin ->
+                mesin.createConversation(aturanCaption(emptyList())).use { c ->
+                    for (s in soal) {
+                        val t0 = SystemClock.elapsedRealtime(); var satu = 0L; val sb = StringBuilder()
+                        c.sendMessageStream(s).collect { if (satu == 0L) satu = SystemClock.elapsedRealtime() - t0; sb.append(it) }
+                        pertama += satu; total += SystemClock.elapsedRealtime() - t0; huruf += sb.length
+                        catat("gemma: $s => $sb")
+                    }
+                }
+                catat("gemma: ${f.name} tebak=$tebak muat $muat ms, pertama ${pertama.sorted()[pertama.size / 2]} ms, lengkap ${total.sorted()[total.size / 2]} ms, ${huruf * 1000 / total.sum()} huruf/dtk, RAM bebas $awal -> ${bebas()} MB")
+            }
         }
     }
 

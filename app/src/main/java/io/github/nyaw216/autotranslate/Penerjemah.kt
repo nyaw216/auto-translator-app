@@ -87,7 +87,7 @@ object Gemma {
     private var terpakai = 0 // perkiraan token percakapan caption
     private val ingatan = ArrayDeque<Pair<String, String>>()
 
-    fun ada(ctx: Context) = File(ctx.folderModel(), BERKAS_GEMMA).exists()
+    fun ada(ctx: Context) = berkasGemma(ctx) != null
 
     fun hangatkan(ctx: Context) {
         if (ada(ctx)) lingkup.launch { runCatching { pakai(ctx) {} }.onFailure { Log.e(TAG, "gemma gagal dimuat", it) } }

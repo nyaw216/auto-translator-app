@@ -5,7 +5,6 @@ import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import com.google.mlkit.nl.languageid.LanguageIdentification
-import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.SileroVadModelConfig
 import com.k2fsa.sherpa.onnx.Vad
 import com.k2fsa.sherpa.onnx.VadModelConfig
@@ -14,45 +13,36 @@ import io.github.nyaw216.autotranslate.HZ
 import io.github.nyaw216.autotranslate.TAG
 import io.github.nyaw216.autotranslate.baca.bahasaTiapBlok
 import io.github.nyaw216.autotranslate.folderModel
-import io.github.nyaw216.autotranslate.muatParakeet
-import io.github.nyaw216.autotranslate.muatParakeetJepang
-import io.github.nyaw216.autotranslate.muatQwen3
 import io.github.nyaw216.autotranslate.terjemahCepat
 import io.github.nyaw216.autotranslate.tunggu
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.concurrent.Executors
 
 /**
- * Dari suara sampai terjemahan: dipotong per ucapan, dibaca, lalu diterjemahkan sambil ditulis.
+ * Dari suara sampai terjemahan: dibaca, dipenggal per kalimat, lalu diterjemahkan sambil ditulis.
  * [tampil] dipanggil di thread utama dengan teks asli dan terjemahannya sejauh ini.
  */
 class AlurCaption(private val ctx: Context, private val tampil: (asli: String, jadi: String, selesai: Boolean) -> Unit) {
-    private class Ucapan(val suara: FloatArray, val dipaksa: Boolean)
-    private class Terbaca(val teks: String, val detik: Float, val potongMs: Long, val bacaMs: Long)
+    private class Terbaca(val kalimat: Kalimat, val selesaiMs: Long, val bacaMs: Long)
 
-    private val pemotong = PemotongSuara()
-    /** HP yang tidak sanggup mengejar melewati ucapan terlama. Lebih baik ada yang hilang daripada captionnya makin tertinggal. */
-    private val ucapan = Channel<Ucapan>(4, BufferOverflow.DROP_OLDEST)
+    private val pemenggal = Pemenggal()
+    private val perlu = Channel<Unit>(Channel.CONFLATED)
     private val terbaca = Channel<Terbaca>(Channel.UNLIMITED)
     private val vad by lazy { Vad(ctx.assets, VadModelConfig(SileroVadModelConfig(model = "silero_vad.onnx"), sampleRate = HZ, numThreads = 1)) }
     private var bahasaTerakhir = "en"
     @Volatile private var siap = false
-    @Volatile private var bicaraMs = 0L
 
     /** Dipanggil thread perekam, setiap kali [JENDELA] sampel. */
     fun masuk(suara: FloatArray) {
         if (!siap) return
-        pemotong.tambah(suara, vad.compute(suara))?.let { ucapan.trySend(Ucapan(it, pemotong.dipaksa)) }
-        if (pemotong.bicara) bicaraMs = SystemClock.elapsedRealtime()
+        if (pemenggal.tambah(suara, vad.compute(suara))) perlu.trySend(Unit)
     }
 
     /** Setelah thread perekam berhenti. */
@@ -69,25 +59,20 @@ class AlurCaption(private val ctx: Context, private val tampil: (asli: String, j
     }
 
     private suspend fun baca(saatSiap: () -> Unit) {
-        val pendengar = Pendengar(ctx.folderModel())
-        try {
+        PembacaSuara(File(ctx.folderModel(), "cohere")).use { pembaca ->
             Gemma.mulaiCaption(ctx)
             siap = true
             withContext(Dispatchers.Main) { saatSiap() }
-            val pengumpul = PengumpulKalimat()
-            while (true) {
-                val u = if (pengumpul.kosong) ucapan.receive() else withTimeoutOrNull(200) { ucapan.receive() }
-                // Orangnya berhenti bicara: kalimat yang menggantung pun harus tampil.
-                val tuntas = if (u != null) pengumpul.tambah(u.suara, pendengar.dengar(u.suara), u.dipaksa) else SystemClock.elapsedRealtime() - bicaraMs > 700
-                if (!tuntas || pengumpul.kosong) continue
+            for (isyarat in perlu) {
+                val potret = pemenggal.potret() ?: continue
                 val mulai = SystemClock.elapsedRealtime()
-                val k = pengumpul.ambil()
-                // Dibaca sekali lagi secara utuh: kata di sambungan potongan sering salah dengar.
-                val teks = bersihkanGagap(if (k.potongan > 1) pendengar.ulang(k.suara).ifBlank { k.teks } else k.teks)
-                if (teks.count { it.isLetter() } >= 4) terbaca.send(Terbaca(teks, k.suara.size / HZ.toFloat(), mulai, SystemClock.elapsedRealtime() - mulai))
+                val dengaran = potret.sudah ?: pembaca.baca(potret.suara)
+                val kini = SystemClock.elapsedRealtime()
+                // Membaca paling banyak sepertiga waktu, supaya HP tidak panas dan videonya tetap lancar.
+                if (potret.sudah == null) pemenggal.jarak = ((kini - mulai) * 3 / 1000f).coerceIn(1.2f, 4f)
+                val k = pemenggal.putuskan(potret, dengaran) ?: continue
+                if (layakTampil(k.teks)) terbaca.send(Terbaca(k, kini - (k.lewat * 1000).toLong(), kini - mulai))
             }
-        } finally {
-            pendengar.close()
         }
     }
 
@@ -98,8 +83,8 @@ class AlurCaption(private val ctx: Context, private val tampil: (asli: String, j
             for (pertama in terbaca) try {
                 sejauhIni = ""
                 // Yang menumpuk, misalnya selama Mode Teks dipakai, digabung menjadi satu permintaan. Yang terlalu lama dilewati.
-                val u = terbaru(generateSequence(pertama) { terbaca.tryReceive().getOrNull() }.toList()) { it.teks.length }
-                teks = u.joinToString(" ") { it.teks }
+                val u = terbaru(generateSequence(pertama) { terbaca.tryReceive().getOrNull() }.toList()) { it.kalimat.teks.length }
+                teks = u.joinToString(" ") { it.kalimat.teks }
                 val tebakan = penebak.identifyLanguage(teks).tunggu()
                 val bahasa = bahasaTiapBlok(listOf(teks), listOf(if (tebakan == "und" || teks.length < 12) bahasaTerakhir else tebakan)).single() ?: continue // sudah bahasa Indonesia
                 bahasaTerakhir = bahasa
@@ -113,7 +98,8 @@ class AlurCaption(private val ctx: Context, private val tampil: (asli: String, j
                 withContext(Dispatchers.Main) { tampil(teks, jadi, true) }
                 // Hanya waktu. Isi ucapan tidak pernah masuk log.
                 val kini = SystemClock.elapsedRealtime()
-                Log.i(TAG, "caption: ucapan ${"%.1f".format(u.last().detik)} dtk, baca ulang ${u.last().bacaMs} ms, mulai ${(if (awalMs > 0) awalMs else kini) - u.last().potongMs} ms, lengkap ${kini - u.last().potongMs} ms, digabung ${u.size}")
+                val akhir = u.last()
+                Log.i(TAG, "caption: kalimat ${"%.1f".format(akhir.kalimat.detik)} dtk, dilepas ${"%.1f".format(akhir.kalimat.lewat)} dtk, baca ${akhir.bacaMs} ms, mulai ${(if (awalMs > 0) awalMs else kini) - akhir.selesaiMs} ms, lengkap ${kini - akhir.selesaiMs} ms, digabung ${u.size}")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -122,55 +108,4 @@ class AlurCaption(private val ctx: Context, private val tampil: (asli: String, j
             }
         }
     }
-}
-
-/** Memilih model pembaca suara menurut bahasa yang sedang diucapkan. Tidak aman dipakai dari dua thread. */
-private class Pendengar(private val folder: File) : AutoCloseable {
-    private val umum = muatParakeet(File(folder, "parakeet"))
-    private val jepang = File(folder, "parakeet-ja").takeIf { it.exists() }?.let(::muatParakeetJepang)
-    private val lain = lazy { File(folder, "qwen3").takeIf { it.exists() }?.let { muatQwen3(folder, 4) } }
-    private val pemilih = PemilihTelinga()
-    private var sejakPeriksa = PERIKSA
-
-    fun dengar(suara: FloatArray): String {
-        val detik = suara.size / HZ.toFloat()
-        if (jepang == null) return baca(umum, suara)
-        // Kedua model hanya diadu sesekali, atau saat hasil yang sedang dipakai mencurigakan.
-        val satu = when (pemilih.pilihan) { Telinga.UMUM -> baca(umum, suara); Telinga.JEPANG -> baca(jepang, suara); Telinga.LAIN -> "" }
-        if (sejakPeriksa < PERIKSA && meyakinkan(detik, pemilih.pilihan, satu)) { sejakPeriksa++; return satu }
-        val a = if (pemilih.pilihan == Telinga.UMUM) satu else baca(umum, suara)
-        val b = if (pemilih.pilihan == Telinga.JEPANG) satu else baca(jepang, suara)
-        sejakPeriksa = 0
-        return when (pemilih.putuskan(detik, a, b)) {
-            Telinga.JEPANG -> b
-            Telinga.UMUM -> a
-            Telinga.LAIN -> lain.value?.let { baca(it, suara) } ?: a
-        }
-    }
-
-    /** Membaca lagi dengan model yang terakhir dipilih. */
-    fun ulang(suara: FloatArray): String = when (pemilih.pilihan) {
-        Telinga.UMUM -> baca(umum, suara)
-        Telinga.JEPANG -> baca(jepang ?: umum, suara)
-        Telinga.LAIN -> lain.value?.let { baca(it, suara) }.orEmpty()
-    }
-
-    private fun baca(r: OfflineRecognizer, suara: FloatArray): String {
-        val s = r.createStream()
-        try {
-            s.acceptWaveform(suara, HZ)
-            r.decode(s)
-            return r.getResult(s).text.trim()
-        } finally {
-            s.release()
-        }
-    }
-
-    override fun close() {
-        umum.release()
-        jepang?.release()
-        if (lain.isInitialized()) lain.value?.release()
-    }
-
-    private companion object { const val PERIKSA = 6 }
 }

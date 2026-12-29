@@ -170,7 +170,7 @@ class CaptionService : Service() {
         private val nyala = MutableStateFlow(false)
         val menyala: StateFlow<Boolean> get() = nyala
 
-        fun ada(ctx: Context) = File(ctx.folderModel(), "parakeet").exists()
+        fun ada(ctx: Context) = File(ctx.folderModel(), "cohere").exists()
         fun mulai(ctx: Context, izin: Intent) { ctx.startForegroundService(Intent(ctx, CaptionService::class.java).putExtra(IZIN, izin)) }
         fun hentikan(ctx: Context) { ctx.stopService(Intent(ctx, CaptionService::class.java)) }
         /** Perintah tanpa izin rekam berarti berhenti. */
