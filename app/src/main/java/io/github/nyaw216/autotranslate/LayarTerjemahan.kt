@@ -57,6 +57,7 @@ class LayarTerjemahan(ctx: Context, private val gantiTujuan: () -> Unit, private
     private val cat = Paint(Paint.ANTI_ALIAS_FLAG)
     private val sinar = Paint()
     private var sapuan: ValueAnimator? = null
+    private val lafal = Lafal(ctx)
 
     private val status = tulisan(14f, 0xFFFFFFFF.toInt()).apply { setPadding(px(20), 0, px(4), 0) }
     private val tombolAsli = tulisan(14f, ctx.getColor(R.color.kuning), tebal = true).apply {
@@ -113,7 +114,6 @@ class LayarTerjemahan(ctx: Context, private val gantiTujuan: () -> Unit, private
         kosongkan()
     }
 
-    private val lafal = Lafal(ctx)
     private var mulaiY = 0f
 
     fun kosongkan() {
