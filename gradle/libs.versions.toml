@@ -7,6 +7,9 @@ core = "1.20.0"
 coroutines = "1.11.0"
 litertlm = "0.21.0"
 mlkitTranslate = "17.0.3"
+mlkitOcr = "16.0.1"
+mlkitLanguageId = "17.0.6"
+onnxruntime = "1.32.0"
 junit = "4.13.2"
 
 [libraries]
@@ -17,6 +20,13 @@ compose-material3 = { module = "androidx.compose.material3:material3" }
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 litertlm = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }
 mlkit-translate = { module = "com.google.mlkit:translate", version.ref = "mlkitTranslate" }
+mlkit-ocr-latin = { module = "com.google.mlkit:text-recognition", version.ref = "mlkitOcr" }
+mlkit-ocr-japanese = { module = "com.google.mlkit:text-recognition-japanese", version.ref = "mlkitOcr" }
+mlkit-ocr-korean = { module = "com.google.mlkit:text-recognition-korean", version.ref = "mlkitOcr" }
+mlkit-ocr-chinese = { module = "com.google.mlkit:text-recognition-chinese", version.ref = "mlkitOcr" }
+mlkit-languageid = { module = "com.google.mlkit:language-id", version.ref = "mlkitLanguageId" }
+onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
+onnxruntime-desktop = { module = "com.microsoft.onnxruntime:onnxruntime", version.ref = "onnxruntime" }
 junit = { module = "junit:junit", version.ref = "junit" }
 
 [plugins]

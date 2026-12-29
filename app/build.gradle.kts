@@ -25,14 +25,21 @@ android {
 }
 
 dependencies {
-    // Diunduh dan diperiksa oleh scripts/pustaka.sh
-    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
+    // Diunduh dan diperiksa oleh scripts/pustaka.sh. Versi static-link, supaya tidak bentrok dengan onnxruntime di bawah.
+    implementation(files("libs/sherpa-onnx-static-link-onnxruntime-2.0.4.aar"))
+    implementation(libs.onnxruntime.android)
     implementation(libs.litertlm)
     implementation(libs.mlkit.translate)
+    implementation(libs.mlkit.ocr.latin)
+    implementation(libs.mlkit.ocr.japanese)
+    implementation(libs.mlkit.ocr.korean)
+    implementation(libs.mlkit.ocr.chinese)
+    implementation(libs.mlkit.languageid)
     implementation(libs.androidx.core)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
     implementation(libs.coroutines.android)
     testImplementation(libs.junit)
+    testImplementation(libs.onnxruntime.desktop)
 }
