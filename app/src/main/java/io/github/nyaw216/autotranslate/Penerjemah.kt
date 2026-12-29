@@ -52,7 +52,7 @@ object Hangat {
         penerjemah.values.forEach { it.close() }; penerjemah.clear()
     }
 
-    fun pembaca(ctx: Context) = perpanjang().run { pembaca } ?: BacaLayar(ctx.setelan(), File(ctx.folderModel(), "manga")).also { pembaca = it }
+    fun pembaca(ctx: Context) = perpanjang().run { pembaca } ?: BacaLayar(ctx.setelan(), File(ctx.folderModel(), "manga"), ctx.assets).also { pembaca = it }
     fun penerjemah(p: TranslatorOptions) = perpanjang().run { penerjemah }.getOrPut(p) { Translation.getClient(p) }
 
     private fun perpanjang() {

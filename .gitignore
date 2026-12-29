@@ -11,4 +11,5 @@ app/libs/*.aar
 *.litertlm
 *.onnx
 !app/src/main/assets/silero_vad.onnx
+!app/src/main/assets/kiril.onnx
 HANDOFF.md

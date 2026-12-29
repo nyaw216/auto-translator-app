@@ -57,6 +57,9 @@ class SaringTest {
     @Test fun `tujuan Inggris membiarkan teks Inggris dan menerjemahkan yang Indonesia`() =
         assertEquals(listOf(null, "id", "ja"), bahasaTiapBlok(listOf("In this lecture we will discuss gradient descent", "Hari ini kita akan membahas optimisasi", "待てよ!"), listOf("en", "id", "und"), Tujuan.INGGRIS))
 
+    @Test fun `baris Kiril dikenali walau bercampur merek Latin`() =
+        assertEquals(listOf(true, true, false, false), listOf("Мы работаем с 8 утра", "Скачать Telegram бесплатно", "Open the app", "2026").map(::kiril))
+
     @Test fun `aksara mengalahkan tebakan bahasa, dan kanji mengikuti ada tidaknya kana di halaman`() {
         assertEquals(listOf("ja", "ja"), bahasaTiapBlok(listOf("待てよ!", "次日"), listOf("und", "zh")))
         assertEquals(listOf("zh", "ko"), bahasaTiapBlok(listOf("登录", "안녕"), listOf("und", "en")))

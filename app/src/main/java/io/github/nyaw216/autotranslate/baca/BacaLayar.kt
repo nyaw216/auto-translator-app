@@ -1,6 +1,7 @@
 package io.github.nyaw216.autotranslate.baca
 
 import android.content.SharedPreferences
+import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.util.Log
 import androidx.core.content.edit
@@ -35,7 +36,7 @@ data class Potong(val blok: BlokTeks, val bahasa: String, val jadi: String? = nu
 data class Bacaan(val potong: List<Potong>, val adaTeks: Boolean, val utamaSelesai: Boolean = false)
 
 /** [folderManga] boleh belum ada. Tanpa itu komik tetap dibaca, hanya kurang rapi. */
-class BacaLayar(private val setelan: SharedPreferences, private val folderManga: File) : AutoCloseable {
+class BacaLayar(private val setelan: SharedPreferences, private val folderManga: File, aset: AssetManager) : AutoCloseable {
     private val pengenal = mapOf(
         "latin" to lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) },
         "ja" to lazy { TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build()) },
@@ -44,6 +45,7 @@ class BacaLayar(private val setelan: SharedPreferences, private val folderManga:
     )
     private var tujuan = Tujuan.INDONESIA
     private val penebak = lazy { LanguageIdentification.getClient() }
+    private val kiril = lazy { BacaKiril(aset) }
     private val manga = lazy {
         folderManga.takeIf { it.exists() }?.let { f -> runCatching { BacaManga(f) }.onFailure { Log.e(TAG, "model manga gagal dimuat", it) }.getOrNull() }
     }
@@ -149,7 +151,7 @@ class BacaLayar(private val setelan: SharedPreferences, private val folderManga:
                     Baris(Kotak(it.left, it.top, it.right, it.bottom), l.text, l.confidence, huruf)
                 }
             }.takeIf { it.isNotEmpty() }?.let { Paragraf(it).urut() }
-        }
+        }.let { p -> withContext(Dispatchers.Default) { kiril.value.sulih(gambar, p) } }
 
     private suspend fun beriBahasa(p: List<Pair<Paragraf, Kotak?>>): List<Potong> {
         val layak = p.filter { perluDiterjemahkan(it.first.teks) }
@@ -163,6 +165,7 @@ class BacaLayar(private val setelan: SharedPreferences, private val folderManga:
 
     override fun close() {
         pengenal.values.filter { it.isInitialized() }.forEach { it.value.close() }
+        if (kiril.isInitialized()) kiril.value.close()
         if (penebak.isInitialized()) penebak.value.close()
         if (manga.isInitialized()) manga.value?.close()
     }
