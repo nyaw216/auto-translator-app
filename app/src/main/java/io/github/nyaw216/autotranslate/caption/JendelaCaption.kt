@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.text.SpannableString
 import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
@@ -35,7 +36,7 @@ class JendelaCaption(private val ctx: Context, berhenti: () -> Unit) {
     private var baris = 3
 
     private val berjalan = TeksBerjalan()
-    private val asli = tulisan(ctx.getColor(R.color.kuning)).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.START }
+    private val asli = tulisan(ctx.getColor(R.color.kuning)).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.START; gravity = Gravity.START }
     private val kini = tulisan(0xFFFFFFFF.toInt())
     private val kotak = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
@@ -95,7 +96,11 @@ class JendelaCaption(private val ctx: Context, berhenti: () -> Unit) {
     private val posisi = LayoutParams(
         0, LayoutParams.WRAP_CONTENT, LayoutParams.TYPE_APPLICATION_OVERLAY,
         LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT,
-    ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL }
+    ).apply {
+        gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        // Tanpa ini, setiap baris baru membuat captionnya meluncur, dan sesaat jatuh ke luar layar.
+        if (Build.VERSION.SDK_INT >= 34) setCanPlayMoveAnimation(false)
+    }
 
     init { terapkan(); kini.viewTreeObserver.addOnPreDrawListener(::gulirkan) }
 

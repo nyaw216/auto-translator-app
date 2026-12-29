@@ -35,9 +35,19 @@ class PemenggalTest {
 
     @Test fun `bicara yang baru mulai belum dibaca, kecuali orangnya berhenti`() {
         p.jarak = 1.2f
-        assertTrue(!putar(2.8, true)); assertTrue(putar(0.4, true))
+        assertTrue(!putar(1.8, true)); assertTrue(putar(0.4, true))
         val lain = PemenggalTest(); lain.p.jarak = 1.2f
         lain.putar(1.0, true); assertTrue(lain.putar(0.4, false))
+    }
+
+    @Test fun `jeda sesaat di tengah bicara dibaca sekali, begitu sambungannya terdengar`() {
+        p.jarak = 4f
+        putar(2.5, true); p.potret()
+        assertTrue("jedanya terlalu pendek untuk dianggap berhenti", !putar(0.2, false))
+        assertTrue("sambungannya baru sebentar", !putar(0.5, true))
+        assertTrue(putar(0.2, true))
+        p.potret()
+        assertTrue("sudah dibaca", !putar(1.0, true))
     }
 
     @Test fun `kalimat yang tuntas dilepas walaupun orangnya terus bicara, sisanya disimpan`() {

@@ -51,7 +51,17 @@ class Pemenggal {
             return false
         }
         // Selagi orangnya terus bicara, potongan yang terlalu pendek belum layak dibaca: hanya memanaskan HP.
-        return n >= bingkai(3f) && n - dibaca >= bingkai(jarak) || tahap(diam(n, akhir)) > if (akhir == akhirDibaca) tahapDibaca else 0
+        return n >= bingkai(2f) && n - dibaca >= bingkai(jarak) || tahap(diam(n, akhir)) > (if (akhir == akhirDibaca) tahapDibaca else 0) || adaLekuk()
+    }
+
+    /**
+     * Kalimat sering berakhir di tarikan napas yang lebih pendek daripada jeda sungguhan. Dibaca sekali, begitu cukup
+     * banyak sambungannya terdengar untuk memastikan tulisan di ujung kalimat itu tidak berubah lagi.
+     */
+    private fun adaLekuk(): Boolean {
+        val tunggu = bingkai(0.8f)
+        val awal = (n - 1 - tunggu downTo bingkai(1f)).firstOrNull { j -> peluang[j] <= 0.5f && peluang[j - 1] > 0.5f && (j until j + bingkai(0.16f)).all { peluang[it] <= 0.5f } }
+        return awal != null && dibaca < awal + tunggu - 1
     }
 
     @Synchronized fun potret(): Potret? {
