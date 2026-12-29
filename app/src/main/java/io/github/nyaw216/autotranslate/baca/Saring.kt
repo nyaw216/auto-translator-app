@@ -176,3 +176,14 @@ private fun Char.kana() = this in '\u3041'..'\u30fa'
 private fun Char.han() = this in '\u3400'..'\u9fff'
 private fun Char.hangul() = this in '\uac00'..'\ud7a3'
 private fun Char.tanpaSpasi() = this in '\u3000'..'\u9fff' || this in '\uff00'..'\uffef'
+
+/**
+ * Salinan gambar tanpa bilah status dan garis gestur. Jam, ikon baterai, dan warna garisnya berubah terus, dan perubahan
+ * sekecil itu pun membuat coretan kecil di halaman yang sama terbaca lain. Di bawah, hanya bagian tengahnya yang ditutup.
+ */
+fun tanpaBilahSistem(px: IntArray, lebar: Int, tinggi: Int, atas: Int, bawah: Int): IntArray = px.copyOf().also { b ->
+    b.fill(PUTIH, 0, minOf(atas, tinggi) * lebar)
+    for (y in maxOf(0, tinggi - bawah) until tinggi) b.fill(PUTIH, y * lebar + lebar * 3 / 10, y * lebar + lebar * 7 / 10)
+}
+
+private const val PUTIH = -1

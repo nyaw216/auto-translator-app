@@ -163,4 +163,13 @@ class SaringTest {
         assertEquals("そんな、だめ", rapikanPindaian("そんな、だ、だめ"))
         assertEquals("はい、いいえ", rapikanPindaian("はい、いいえ"))
     }
+
+    @Test fun `jam dan garis gestur tidak ikut dibaca, isi halaman utuh`() {
+        val px = IntArray(10 * 6) { it + 1 }
+        val b = tanpaBilahSistem(px, lebar = 10, tinggi = 6, atas = 1, bawah = 2)
+        assertEquals(List(10) { -1 }, b.take(10))
+        assertEquals(px.slice(10 until 40), b.slice(10 until 40))
+        assertEquals(listOf(41, 42, 43, -1, -1, -1, -1, 48, 49, 50), b.slice(40 until 50))
+        assertEquals("gambar aslinya tidak berubah", 1, px[0])
+    }
 }
