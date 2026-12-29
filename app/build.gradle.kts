@@ -1,0 +1,38 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+}
+
+android {
+    namespace = "io.github.nyaw216.autotranslate"
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
+
+    defaultConfig {
+        applicationId = "io.github.nyaw216.autotranslate"
+        minSdk = 31
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.0.1"
+        // Model AI hanya dijalankan di HP asli dan emulator 64-bit.
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures { compose = true }
+    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+}
+
+dependencies {
+    // Diunduh dan diperiksa oleh scripts/pustaka.sh
+    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
+    implementation(libs.litertlm)
+    implementation(libs.mlkit.translate)
+    implementation(libs.androidx.core)
+    implementation(libs.androidx.activity.compose)
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.material3)
+    implementation(libs.coroutines.android)
+    testImplementation(libs.junit)
+}
