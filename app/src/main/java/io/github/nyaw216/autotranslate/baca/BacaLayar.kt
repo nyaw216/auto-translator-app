@@ -53,10 +53,20 @@ class BacaLayar(private val setelan: SharedPreferences, private val folderManga:
     /**
      * Hasil dikirim bertahap. ML Kit menjalankan pengenal satu per satu, jadi aksara yang terakhir
      * dipakai didahulukan, dan sisanya hanya dicoba bila layar itu ternyata bukan beraksara tersebut.
-     * [px] adalah piksel [gambar], [atasIsi] batas bawah bilah status.
+     * [px] adalah piksel [gambar], [sidik] pengenal halamannya, [atasIsi] batas bawah bilah status.
      */
-    fun baca(gambar: Bitmap, px: IntArray, atasIsi: Int, tujuan: Tujuan): Flow<Bacaan> = flow {
+    fun baca(gambar: Bitmap, px: IntArray, sidik: Sidik, atasIsi: Int, tujuan: Tujuan): Flow<Bacaan> = flow {
+        val kenal = withContext(Dispatchers.Default) { jejakLayar.cari(sidik, tujuan) }
+        val semua = kenal?.potong.orEmpty().toMutableList()
+        if (semua.isNotEmpty()) emit(Bacaan(semua.toList(), adaTeks = true))
+        if (kenal?.utuh != true) bacaBaru(gambar, px, atasIsi, tujuan, kenal).collect { semua += it.potong; emit(it) }
+        // Hanya sampai di sini bila bacaannya tuntas, jadi yang diingat selalu lengkap.
+        if (semua.isNotEmpty()) jejakLayar.simpan(sidik, tujuan, semua)
+    }
+
+    private fun bacaBaru(gambar: Bitmap, px: IntArray, atasIsi: Int, tujuan: Tujuan, kenal: Kenal?): Flow<Bacaan> = flow {
         this@BacaLayar.tujuan = tujuan
+        fun List<Temuan>.asing() = filter { kenal?.tahu(it.wadah ?: it.kotak) != true }
         coroutineScope {
             val komik = async(Dispatchers.Default) {
                 manga.value?.cari(px, gambar.width, gambar.height)?.filter { it.kotak.bawah > atasIsi }.orEmpty()
@@ -71,14 +81,15 @@ class BacaLayar(private val setelan: SharedPreferences, private val folderManga:
                 if (milikSendiri) setelan.edit { putString(AKSARA, aksara) }
                 val khas = if (milikSendiri && aksara == "ja") khasManga(komik.await(), hasil.flatMap { it.baris }) else emptyList()
                 val bunyi = if (khas.isEmpty()) emptyList() else bunyiBebas(komik.await() - khas.toSet(), hasil.flatMap { it.baris })
-                val ragu = ejaManga(px, gambar, khas + bunyi, tampil)
+                val ragu = ejaManga(px, gambar, (khas + bunyi).asing(), tampil)
                 sudah += (khas + bunyi).map { it.wadah ?: it.kotak } // termasuk efek suara yang sengaja dilewati
                 // Pengenal Jepang, Korea, dan Mandarin juga membaca huruf Latin, tetapi hanya sekali yang diambil.
                 val ambil = if (milikSendiri) hasil.filter { it.yakin >= 0.3f } else hasil.filter { p -> p.yakin >= 0.6f && p.teks.all { it.code < 0x3000 } }
                 val baru = ambil.filter { p -> sudah.none { menutupi(it, p.kotak) } }
                 sudah += baru.map { it.kotak }
                 val terbaca = beriBahasa(gabungKeBalon(gabung(baru, balon), balon))
-                val potong = if (khas.isEmpty()) terbaca else terbaca.mapNotNull { siap(it.blok, it.bahasa, tujuan) }
+                val potong = (if (khas.isEmpty()) terbaca else terbaca.mapNotNull { siap(it.blok, it.bahasa, tujuan) })
+                    .filter { kenal?.tahu(it.blok.wadah ?: it.blok.kotak, it.blok.tinggiBaris) != true }
                 tampil += potong.map { it.blok.kotak }
                 emit(Bacaan(potong, sudah.isNotEmpty()))
                 if (milikSendiri) {
@@ -87,7 +98,7 @@ class BacaLayar(private val setelan: SharedPreferences, private val folderManga:
                         val latin = hasil.flatMap { it.baris }.filter { b -> b.yakin >= 0.6f && b.teks.all { it.code < 0x3000 } && b.teks.count { it.isLetter() } >= 4 }
                         // Kotak yang dibaca ML Kit dengan sangat ragu biasanya tulisan kecil miring, misalnya di roda undian.
                         val samar = hasil.flatMap { it.baris }.filter { it.yakin < 0.3f }.map { Temuan(it.kotak, null) }
-                        susulan(px, gambar, atasIsi, tampil + khas.mapNotNull { it.wadah } + latin.map { it.kotak }, ragu + samar)
+                        susulan(px, gambar, atasIsi, tampil + khas.mapNotNull { it.wadah } + latin.map { it.kotak }, ragu + samar) { it.asing() }
                     }
                     return@coroutineScope
                 }
@@ -95,7 +106,7 @@ class BacaLayar(private val setelan: SharedPreferences, private val folderManga:
             // Tulisan tangan tegak kadang tidak dikenali ML Kit sama sekali.
             // Kalau sebagian balonnya terbaca, ini komik berbahasa lain, dan membacanya sebagai Jepang hanya mengarang.
             val sisa = komik.await().filter { it.wadah != null }
-            if (sisa.isNotEmpty() && sisa.none { t -> sudah.any { menutupi(it, t.kotak) } }) ejaManga(px, gambar, sisa, tampil)
+            if (sisa.isNotEmpty() && sisa.none { t -> sudah.any { menutupi(it, t.kotak) } }) ejaManga(px, gambar, sisa.asing(), tampil)
         }
     }
 
@@ -132,14 +143,14 @@ class BacaLayar(private val setelan: SharedPreferences, private val folderManga:
 
     /** Teks kecil dan bunyi yang luput atau meragukan di lintasan utama. Dialog sudah tampil lebih dulu. */
     private suspend fun FlowCollector<Bacaan>.susulan(
-        px: IntArray, gambar: Bitmap, atasIsi: Int, tampil: List<Kotak>, ragu: List<Temuan>,
+        px: IntArray, gambar: Bitmap, atasIsi: Int, tampil: List<Kotak>, ragu: List<Temuan>, asing: (List<Temuan>) -> List<Temuan>,
     ) {
         emit(Bacaan(emptyList(), adaTeks = tampil.isNotEmpty(), utamaSelesai = true))
         val baru = withContext(Dispatchers.Default) { manga.value!!.cariKecil(px, gambar.width, gambar.height) }.filter { t ->
             ragu.none { menutupi(it.kotak, t.kotak) }
         }
         val calon = (ragu + baru).filter { t -> t.kotak.bawah > atasIsi && tampil.none { menutupi(it, t.kotak) } }
-        ejaManga(px, gambar, calon, mutableListOf(), susulan = true)
+        ejaManga(px, gambar, asing(calon), mutableListOf(), susulan = true)
     }
 
     private suspend fun kenali(aksara: String, gambar: Bitmap): List<Paragraf> =

@@ -21,6 +21,8 @@ import android.view.WindowManager
 import android.widget.Toast
 import androidx.core.content.edit
 import io.github.nyaw216.autotranslate.baca.Potong
+import io.github.nyaw216.autotranslate.baca.Sidik
+import io.github.nyaw216.autotranslate.baca.jejakLayar
 import io.github.nyaw216.autotranslate.baca.tanpaBilahSistem
 import io.github.nyaw216.autotranslate.caption.CaptionService
 import io.github.nyaw216.autotranslate.caption.IzinCaption
@@ -71,6 +73,7 @@ class AsistenService : VoiceInteractionService() {
             gelembung?.lepas()
             gelembung = null
             ingatanLayar.values.forEach { it.kosongkan() }
+            jejakLayar.kosongkan()
         }
     }
 
@@ -208,7 +211,7 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
         val px = withContext(Dispatchers.Default) { IntArray(gambar.width * gambar.height).also { gambar.getPixels(it, 0, gambar.width, 0, 0, gambar.width, gambar.height) } }
         val tepi = window.window!!.windowManager.currentWindowMetrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars())
         val atasIsi = tepi.top
-        val bersih = withContext(Dispatchers.Default) { tanpaBilahSistem(px, gambar.width, gambar.height, tepi.top, tepi.bottom) }
+        val sidik = withContext(Dispatchers.Default) { Sidik(tanpaBilahSistem(px, gambar.width, gambar.height, tepi.top, tepi.bottom), gambar.width, gambar.height, atasIsi) }
         val adaGemma = Gemma.ada(context)
         val tujuan = tujuan
         val ingatan = ingatanLayar.getValue(tujuan)
@@ -264,7 +267,7 @@ class Sesi(service: SesiService) : VoiceInteractionSession(service) {
                     }
                 }
             }
-            pembaca.baca(Bitmap.createBitmap(bersih, gambar.width, gambar.height, Bitmap.Config.ARGB_8888), bersih, atasIsi, tujuan).collect { b ->
+            pembaca.baca(gambar, px, sidik, atasIsi, tujuan).collect { b ->
                 adaTeks = adaTeks || b.adaTeks
                 // Dialog sudah lengkap: Gemma tidak perlu menunggu teks kecil susulan.
                 if (b.utamaSelesai) perhalus()

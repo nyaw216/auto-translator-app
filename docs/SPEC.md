@@ -23,7 +23,7 @@ Pengguna Android yang tidak paham bahasa di layar atau di video tanpa CC, dan ti
 
 **Bahasa tujuan:** Indonesia atau Inggris. Bisa diganti di layar utama, di bilah hasil terjemahan, di caption yang sedang berjalan, dan di lembar teks. Bahasa asalnya selalu dikenali sendiri.
 
-**Bolak-balik halaman:** balon yang pernah diterjemahkan langsung tampil dengan arti yang sama. Ingatannya per balon dan hanya di RAM; hilang saat gelembung disembunyikan atau aplikasinya dimatikan.
+**Bolak-balik halaman:** balon yang pernah diterjemahkan langsung tampil dengan arti yang sama. Halamannya dikenali dari sidik gambarnya, juga saat tergeser atau sebagian balonnya tertutup bilah peramban, jadi tidak dibaca ulang. Ingatannya hanya di RAM; hilang saat gelembung disembunyikan atau aplikasinya dimatikan.
 
 ## 3. Kriteria terima
 
